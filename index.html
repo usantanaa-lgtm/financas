@@ -822,6 +822,8 @@ body.ocultar .ec-t input[data-ecv],body.ocultar #ecTot{filter:blur(6px)}
 .mes-pop .mp-at button{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer;color:var(--ink-2)}
 .mes-pop .mp-ft{display:flex;align-items:center;gap:8px;margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
 .hm-rd{height:240px}
+
+@media (max-width:760px){ .abast.fg4{grid-template-columns:1fr 1fr!important} .abast .span2,.abast>.ff:first-child{grid-column:1/-1} }
 </style>
 <script src="config.js"></script>
 </head>
@@ -4151,13 +4153,15 @@ function segBtns(name, items, val){ return `<div class="segb" data-seg="${name}"
 
 /* ------------------------------ LANÇAR ------------------------------ */
 let FORM = null;
-function novoForm(t){ return {t:t||lsGet('fin-ult-tipo','D'), data:hojeISO(), desc:'', valor:'', cat:'', sub:'', obs:'', plano:'', ref:'', status:'EM ABERTO', conta:'', dataPag:hojeISO(), forma:'', tipo:'', repetir:1, cartao:lsGet('fin-ult-cartao',''), formaC:'À Vista', n:2, refC:'', fatura1:'', edit:null, pend:null, litros:'', hod:'', posto:'', cheio:'1', foto:'', origem:'', destino:''}; }
+function novoForm(t){ return {t:t||lsGet('fin-ult-tipo','D'), data:hojeISO(), desc:'', valor:'', cat:'', sub:'', obs:'', plano:'', ref:'', status:'EM ABERTO', conta:'', dataPag:hojeISO(), forma:'', tipo:'', repetir:1, cartao:lsGet('fin-ult-cartao',''), formaC:'À Vista', n:2, refC:'', fatura1:'', edit:null, pend:null, litros:'', preco:'', comb:combUltimo(), hod:'', posto:'', cheio:'1', foto:'', origem:'', destino:''}; }
 function abrirLancar(pre){ FORM=Object.assign(novoForm(pre&&pre.t), pre||{}); if(TAB!=='lancar') FORM.voltar=TAB; setTab('lancar'); }
+function combUltimo(){ try{ const L=live('carro').filter(a=>a.comb).sort((a,b)=>String(a.data).localeCompare(String(b.data))); return L.length?L[L.length-1].comb:'Gasolina'; }catch(e){ return 'Gasolina'; } }
+function combOpcoes(cur){ const base=['Gasolina','Gasolina aditivada','Etanol','Diesel','GNV']; const vis=new Set(base.map(nkey)); const extra=[]; try{ live('carro').forEach(a=>{ const c=String(a.comb||'').trim(); if(c&&!vis.has(nkey(c))){ vis.add(nkey(c)); extra.push(c); } }); }catch(e){} if(cur&&!vis.has(nkey(cur))) extra.push(cur); return base.concat(extra).map(x=>[x,x]); }
 const ehComb = f => /combust|abastec|gasolin|etanol/.test(norm((f.sub||'')+' '+(f.cat||'')));
 function editarLanc(id){ const l=byId('lanc',id); if(!l) return; closeDetail();
   if(l.transf){ const par=l.par?byId('lanc',l.par):null; const sai=l.t==='D'?l:par, ent=l.t==='R'?l:par; abrirLancar({t:'T', data:l.data||'', desc:l.desc||'', valor:fmtNumBR(l.valor), obs:l.obs||'', origem:(sai&&sai.conta)||'', destino:(ent&&ent.conta)||'', edit:{k:'lanc',id:l.id,par:l.par||''}}); return; }
   abrirLancar(Object.assign({t:l.t, data:l.data||'', desc:l.desc||'', valor:fmtNumBR(l.valor), cat:l.cat||'', sub:l.sub||'', obs:l.obs||'', plano:l.plano||'', ref:l.ref||'', status:l.status||'EM ABERTO', conta:l.conta||'', dataPag:l.dataPag||hojeISO(), forma:l.forma||'', tipo:l.tipo||'', repetir:1, foto:l.foto||'', edit:{k:'lanc',id}}, abastDe(l.id))); }
-function abastDe(id){ const a=live('carro').find(x=>x.lanc===id); return a?{litros:fmtNumBR(a.litros), hod:a.hod?String(a.hod):'', posto:a.posto||'', cheio:a.cheio?'1':'0'}:{}; }
+function abastDe(id){ const a=live('carro').find(x=>x.lanc===id); return a?{litros:fmtNumBR(a.litros), preco:a.preco?String(a.preco).replace('.',','):'', comb:a.comb||'', hod:a.hod?String(a.hod):'', posto:a.posto||'', cheio:a.cheio?'1':'0'}:{}; }
 function editarCompraFormOrig(id){ const p=byId('compras',id); if(!p) return; closeDetail();
   const meses=Object.keys(p.parc||{}).sort();
   abrirLancar(Object.assign({t:'C', data:p.data||'', desc:p.desc||'', valor:fmtNumBR(Math.abs(p.forma==='Recorrente'?(p.parc[meses[0]]||p.valor):p.valor)), cat:p.cat||'', sub:p.sub||'', obs:p.obs||'', cartao:p.cartao, formaC:p.forma||'À Vista', n:p.forma==='À Vista'?2:(meses.length||p.n||1), refC:p.ref||'', fatura1:meses[0]||'', foto:p.foto||'', edit:{k:'compras',id}}, abastDe(id))); }
@@ -4230,10 +4234,11 @@ function renderLancar(v){
         ${field('1ª fatura',`<input type="month" name="fatura1" value="${esc(f.fatura1)}">`,'','<span id="hintFat"></span>')}
       </div>
       <div class="fgrid fg4 abast ${ehComb(f)?'':'hidden'}" id="abast"><div class="ff span2" style="grid-column:1/-1"><span class="fl">⛽ Abastecimento (opcional — alimenta a aba Carro)</span></div>
-        ${field('Litros',`<input name="litros" inputmode="decimal" placeholder="0,00" value="${esc(f.litros)}">`)}
+        ${field('Tipo de combustível',`<select name="comb">${opt(combOpcoes(f.comb),f.comb)}</select>`)}
+        ${field('Preço do litro (R$)',`<input name="preco" inputmode="decimal" placeholder="0,000" value="${esc(f.preco)}">`,'','<span id="hintPL"></span>')}
         ${field('Hodômetro (km)',`<input name="hod" inputmode="numeric" value="${esc(f.hod)}">`)}
-        ${field('Posto',`<input name="posto" list="dlPosto" value="${esc(f.posto)}" autocomplete="off">`)}
-        ${field('Tanque cheio?',`<select name="cheio">${opt([['1','Sim'],['0','Não']],f.cheio)}</select>`,'','<span id="hintPL"></span>')}
+        ${field('Tanque cheio?',`<select name="cheio">${opt([['1','Sim'],['0','Não']],f.cheio)}</select>`)}
+        ${field('Posto',`<input name="posto" list="dlPosto" value="${esc(f.posto)}" autocomplete="off">`,'span2')}
       </div>
       <div class="fgrid">${field('Observação',`<input name="obs" value="${esc(f.obs)}" autocomplete="off">`,'span2')}</div>
       <div class="fmsg" id="fmsg"></div>
@@ -4261,7 +4266,7 @@ function renderLancar(v){
     $('#lblValor').textContent = f.t==='C'?(f.formaC==='Estorno'?'Valor estornado (crédito na fatura)':f.formaC==='Recorrente'?'Valor por mês':'Valor total da compra'):'Valor';
     if($('#lblConta')) $('#lblConta').textContent = f.status==='PAGO'?'Conta (de onde saiu / entrou)':'Conta (prevista)';
     $('#lblN').textContent = f.formaC==='Recorrente'?'Quantos meses':'Nº de parcelas';
-    const ab=$('#abast'); if(ab){ ab.classList.toggle('hidden',!ehComb(f)); const lt=numBR(f.litros), vv=numBR(f.valor); $('#hintPL').textContent = lt&&vv ? 'Preço do litro: '+brl(vv/lt) : ''; }
+    const ab=$('#abast'); if(ab){ ab.classList.toggle('hidden',!ehComb(f)); const pr=numBR(f.preco), vv=numBR(f.valor); $('#hintPL').textContent = pr&&vv ? 'Litros: '+fmtNumBR(Math.round(vv/pr*100)/100)+' L' : (vv?'Informe o preço para calcular os litros':''); }
     const r=calcForm(f);
     $('#hintFat').innerHTML = f.t==='C' ? (r.auto?`Automático pelo cadastro: <b>${ymLabel(r.auto)}</b>. Preencha só se for outro mês.`:'Cartão sem melhor dia/vencimento no cadastro: informe o mês.') : '';
     const dest = f.t==='T' ? 'Transferência: '+(f.origem||'?')+' → '+(f.destino||'?') : f.t==='C' ? (r.c?'Cartão '+r.c.nome:'—') : (f.t==='R'?'Entradas':'Saídas');
@@ -4321,8 +4326,8 @@ async function salvarForm(v){
     garantirLista(f.t==='R'?'planoE':'planoS', f.plano.trim()); garantirLista(f.t==='R'?'refE':'refS', f.ref.trim()); garantirLista('formas', f.forma.trim());
   }
   // abastecimento (aba Carro)
-  if(f.t!=='R' && ids[0]){ const ex=live('carro').find(a=>a.lanc===ids[0]); const lt=numBR(f.litros), hd=numBR(f.hod);
-    if(ehComb(f) && (lt||hd)) put('carro',Object.assign(ex||{},{lanc:ids[0], data:f.data, comb:'', posto:f.posto.trim(), rede:'', preco:lt?Math.round(r.valor/lt*1000)/1000:0, litros:lt, valor:f.formaC==='Recorrente'&&f.t==='C'?r.valor:r.valor, hod:hd, cheio:f.cheio==='1'}));
+  if(f.t!=='R' && ids[0]){ const ex=live('carro').find(a=>a.lanc===ids[0]); const pr=numBR(f.preco), hd=numBR(f.hod); const lt=pr?Math.round(r.valor/pr*100)/100:numBR(f.litros);
+    if(ehComb(f) && (pr||hd||lt)) put('carro',Object.assign(ex||{},{lanc:ids[0], data:f.data, comb:f.comb||'', posto:f.posto.trim(), rede:'', preco:pr?Math.round(pr*1000)/1000:(lt?Math.round(r.valor/lt*1000)/1000:0), litros:lt, valor:f.formaC==='Recorrente'&&f.t==='C'?r.valor:r.valor, hod:hd, cheio:f.cheio==='1'}));
     else if(ex) del('carro',ex.id); }
   garantirCat(f.cat.trim(), f.sub.trim());
   if(p){ if(p.foto && !guardaFoto) delete FOTOS[p.foto]; del('pend',f.pend); await saveFotosLocal(); SYNC.fotosMudou=1; }
@@ -5465,7 +5470,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.6.8';
+const APP_VER='1.6.9';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
