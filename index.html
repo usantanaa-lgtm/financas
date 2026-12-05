@@ -1461,7 +1461,7 @@ const chartBox = (id,cls='') => `<div class="chart-box ${cls}"><canvas id="${id}
 const legendHTML = items => `<div class="legend">${items.map(([c,l])=>`<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</div>`;
 const pageHead = (t,p,extra='') => `<div class="ph"><div style="flex:1;min-width:260px"><h1>${esc(t)}</h1>${p?`<p>${p}</p>`:''}</div>${extra}</div>`;
 const emptyMsg = t => `<div class="infobox">${t}</div>`;
-const sitPill = o => { const m={'Pago':['var(--good)','✓ Pago'],'Atrasado':['var(--crit)','✕ Atrasado'],'Em aberto':['var(--warn)','! Em aberto']}[o.sit]; return `<span class="pill"><span class="dot" style="background:${m[0]}"></span>${m[1]}</span>`; };
+const sitPill = o => { const m={'Pago':['var(--good)','✓ Pago'],'Atrasado':['var(--crit)','✕ Atrasado'],'Em aberto':['var(--warn)','! Em aberto'],'No cartão':['var(--s7)','💳 No cartão'],'Estorno no cartão':['var(--s7)','↩ Estorno no cartão']}[o.sit]||['var(--muted)',esc(o.sit||'')]; return `<span class="pill"><span class="dot" style="background:${m[0]}"></span>${m[1]}</span>`; };
 const statusPill = (r) => { const c = r>1?['var(--crit)','✕ Estourou']: r>=.8?['var(--warn)','! Atenção']:['var(--good)','✓ Ok']; return `<span class="pill"><span class="dot" style="background:${c[0]}"></span>${c[1]}</span>`; };
 const deltaHTML = (a,b,goodWhenDown=true) => { if(!b) return ''; const d=(a-b)/Math.abs(b); if(!isFinite(d)||Math.abs(d)<0.005) return '<span class="delta">= estável</span>'; const up=d>0; const cls = goodWhenDown ? (up?'up':'down') : (up?'upg':'downb'); return `<span class="delta ${cls}">${up?'▲':'▼'} ${pct(Math.abs(d),0)}</span>`; };
 const moneyCls = v => v<0?'neg':'';
@@ -5553,7 +5553,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.0';
+const APP_VER='1.7.2';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -5943,7 +5943,7 @@ function lcSalvar(id, campo, valor){
   clearTimeout(lcSalvar.t); lcSalvar.t=setTimeout(()=>{ updateBadges(); SYNC.schedule(); },700); return true;
 }
 function lcSair(){ LC_EDIT=false; if(LC_SUJO){ LC_SUJO=false; rebuild(); toast('Alterações salvas ✓'); } else renderView(); }
-let LC_CHIP='todos', LC_QUANDO='rec', LC_LIM=60, LC_LISTA=[];
+let LC_CHIP='todos', LC_QUANDO='todas', LC_LIM=60, LC_LISTA=[];
 const lcModoLista=()=>matchMedia('(max-width:760px)').matches;
 /* data por extenso, como no banco: "Hoje, 04 de dezembro de 2026" */
 function diaExtenso(d){ const h=new Date(TODAY); const o=new Date(d); o.setHours(0,0,0,0); const dd=Math.round((o-h)/DAY);
@@ -5952,35 +5952,49 @@ function diaExtenso(d){ const h=new Date(TODAY); const o=new Date(d); o.setHours
   return pre+', '+base; }
 /* lista por dia (celular): título do dia + total do dia, lançamentos embaixo */
 function lcListaDias(L){
-  const fut=LC_QUANDO==='fut'; const S=L.slice().sort((a,b)=>fut?a.data-b.data:b.data-a.data); LC_LISTA=S;
+  const fut=LC_QUANDO!=='rec'; const S=L.slice().sort((a,b)=>fut?a.data-b.data:b.data-a.data); LC_LISTA=S;
   const G=new Map(); S.forEach((o,i)=>{ const k=isoLocal(o.data); if(!G.has(k)) G.set(k,[]); G.get(k).push(i); });
   const dias=[...G.keys()]; const mostra=dias.slice(0,LC_LIM);
-  if(!S.length) return `<div class="hm-empty" style="padding:18px 4px">${fut?'Nada agendado para depois de hoje.':'Nenhum lançamento com esses filtros.'}</div>`;
+  if(!S.length) return `<div class="hm-empty" style="padding:18px 4px">${LC_QUANDO==='fut'?'Nada agendado para depois de hoje.':'Nenhum lançamento com esses filtros.'}</div>`;
   return `<div class="dx">${mostra.map(k=>{ const ids=G.get(k); const its=ids.map(i=>S[i]); const tot=sum(its,o=>o.t==='R'?o.valor:-o.valor);
     return `<section class="dx-dia"><header><b>${esc(diaExtenso(its[0].data))}</b><span>Total do dia: <b class="${tot<0?'':'st-good'}">${tot<0?'− ':'+ '}${brl(Math.abs(tot))}</b></span></header>
       ${ids.map(i=>{ const o=S[i]; const sub=[o.src&&o.src.k==='fatura'?'Fatura do cartão':o.transf?'Transferência':(o.t==='R'?'Entrada':'Saída'),o.forma||o.conta||'',o.pago?'':(o.atrasado?'atrasado':'em aberto')].filter(Boolean).join(' · ');
         return `<div class="dx-it" data-lco="${i}"><span class="dx-ic ${o.t==='R'?'r':o.transf?'t':'d'}">${o.transf?'⇄':o.t==='R'?'↓':'↑'}</span><div class="dx-t"><span class="dx-k">${esc(o.cat?cap1(String(o.cat).toLowerCase()):(o.plano||''))}</span><b>${esc(o.nome)}</b><span class="${o.atrasado?'st-crit':''}">${esc(sub)}</span></div><div class="dx-v ${o.t==='R'?'st-good':''}">${o.t==='R'?'+ ':'− '}${brl(o.valor)}</div><span class="dx-ch">›</span></div>`; }).join('')}</section>`; }).join('')}
     ${dias.length>LC_LIM?`<div style="text-align:center;padding:12px"><button class="btn" id="lcMais">Ver mais dias (${dias.length-LC_LIM})</button></div>`:''}</div>`;
 }
+/* compras do cartão como linhas da tabela, pela data da compra (só para ver e conferir; o dinheiro entra pela fatura) */
+let LC_CC = lsGet('fin-lc-cartao2','0')==='1';
+function lcComprasRows(){
+  const out=[]; live('compras').forEach(p=>{ if(!p.data||p.fatAjuste||/^Ajuste da planilha/i.test(p.desc||'')) return; const d=parseISO(p.data); if(!d) return; const c=cartaoById(p.cartao)||{};
+    const est=p.forma==='Estorno'||(+p.valor<0); const n=Object.keys(p.parc||{}).length;
+    const o=mkLanc({t:est?'R':'D', data:d, plano:'CARTÃO CRÉDITO', ref:c.nome||'', desc:p.desc||'(compra no cartão)', cat:p.cat||'', sub:p.sub||'', forma:'💳 '+(c.nome||'Cartão')+(n>1?' · '+n+'x':''), status:'PAGO', valor:Math.abs(+p.valor||0), obs:p.obs||'', conta:''});
+    o.pago=true; o.atrasado=false; o.cartaoCompra=true; o.estorno=est; o.tipoTxt=est?'Estorno cartão':'Cartão'; o.sit=est?'Estorno no cartão':'No cartão'; o.src={k:'compra',id:p.id};
+    o.searchTxt=norm([o.plano,o.ref,o.desc,o.cat,o.sub,o.forma,o.obs,'cartao'].join(' ')); out.push(o); });
+  return out;
+}
 function renderLancamentos(v, rows){
-  const CH=[['todos','Todos',()=>true],['R','Receitas',o=>o.t==='R'],['D','Despesas',o=>o.t==='D'],['aberto','Em aberto',o=>!o.pago],['atrasado','Atrasados',o=>o.atrasado],['semcat','Sem categoria',o=>!o.cat&&!o.sub]];
+  if(LC_CC && STATE.app) rows=rows.concat(lcComprasRows().filter(o=>matchF(o))).sort((a,b)=>a.data-b.data);
+  const CH=[['todos','Todos',()=>true],['R','Receitas',o=>o.t==='R'],['D','Despesas',o=>o.t==='D'],['aberto','Em aberto',o=>!o.pago],['atrasado','Atrasados',o=>o.atrasado],['semcat','Sem categoria',o=>!o.cat&&!o.sub]].concat(LC_CC?[['cartao','💳 Compras no cartão',o=>o.cartaoCompra]]:[]);
   const fimHoje=new Date(+TODAY+DAY-1); const fut=o=>o.data&&o.data>fimHoje;
   const nFut=rows.filter(fut).length, nRec=rows.length-nFut;
-  const base=rows.filter(o=>LC_QUANDO==='fut'?fut(o):!fut(o));
+  const base=LC_QUANDO==='todas'?rows:rows.filter(o=>LC_QUANDO==='fut'?fut(o):!fut(o));
   const f=(CH.find(c=>c[0]===LC_CHIP)||CH[0])[2]; const L=base.filter(f);
-  const R=sum(L.filter(o=>o.t==='R'),o=>o.valor), D=sum(L.filter(o=>o.t==='D'),o=>o.valor);
+  const LS=L.filter(o=>!o.cartaoCompra); const R=sum(LS.filter(o=>o.t==='R'),o=>o.valor), D=sum(LS.filter(o=>o.t==='D'),o=>o.valor); const nCC=L.length-LS.length;
   const podeEd=!!STATE.app;
-  v.innerHTML = pageHead('Lançamentos', LC_EDIT?'Modo edição: altere direto nas células — cada mudança é salva sozinha. Compras de cartão abrem no formulário (✏️); faturas se ajustam pelas compras.':'Base completa de ENTRADA e SAÍDA com os filtros do topo. Clique numa linha para ver o detalhe, ou use “Editar na tabela”.', `<div style="display:flex;gap:6px">${podeEd?(LC_EDIT?'<button class="btn primary" id="lcEd">✔ Concluir edição</button>':'<button class="btn" id="lcEd">✏️ Editar na tabela</button>'):''}${expBtn('lc')}</div>`)
-  + `<div class="lc-tabs" role="tablist"><button role="tab" data-lq="rec" aria-selected="${LC_QUANDO!=='fut'}">Recentes <span class="lc-n">${nRec}</span></button><button role="tab" data-lq="fut" aria-selected="${LC_QUANDO==='fut'}">Futuros <span class="lc-n">${nFut}</span></button></div>`
-  + `<div class="ttools">${CH.map(([k,l,fn])=>`<button class="chip" data-ch="${k}" aria-pressed="${LC_CHIP===k}">${l} <span class="note">${base.filter(fn).length}</span></button>`).join('')}<span class="spacer"></span><span class="note">Receitas <b class="st-good">${brl(R)}</b> · Despesas <b>${brl(D)}</b> · Saldo <b class="${R-D<0?'st-crit':''}">${brl(R-D)}</b> (valores lançados)</span></div>
+  v.innerHTML = pageHead('Lançamentos', LC_EDIT?'Modo edição: altere direto nas células — cada mudança é salva sozinha. Compras de cartão abrem no formulário (✏️); faturas se ajustam pelas compras.':'Base completa de ENTRADA e SAÍDA (como na planilha), com os filtros do topo. Clique numa linha para ver o detalhe, ou use “Editar na tabela”.', `<div style="display:flex;gap:6px">${podeEd?(LC_EDIT?'<button class="btn primary" id="lcEd">✔ Concluir edição</button>':'<button class="btn" id="lcEd">✏️ Editar na tabela</button>'):''}${expBtn('lc')}</div>`)
+  + `<div class="lc-tabs" role="tablist"><button role="tab" data-lq="todas" aria-selected="${LC_QUANDO==='todas'}">Todas <span class="lc-n">${rows.length}</span></button><button role="tab" data-lq="rec" aria-selected="${LC_QUANDO==='rec'}">Recentes <span class="lc-n">${nRec}</span></button><button role="tab" data-lq="fut" aria-selected="${LC_QUANDO==='fut'}">Futuros <span class="lc-n">${nFut}</span></button></div>`
+  + `<div class="ttools">${CH.map(([k,l,fn])=>`<button class="chip" data-ch="${k}" aria-pressed="${LC_CHIP===k}">${l} <span class="note">${base.filter(fn).length}</span></button>`).join('')}<span class="spacer"></span><span class="note">Receitas <b class="st-good">${brl(R)}</b> · Despesas <b>${brl(D)}</b> · Saldo <b class="${R-D<0?'st-crit':''}">${brl(R-D)}</b> (valores lançados${nCC?`; as ${nCC} compras no cartão não entram na soma — o valor delas está na fatura`:''})</span><button class="chip" id="lcCC" aria-pressed="${LC_CC}" title="Mostrar as compras do cartão pela data da compra">💳 ${LC_CC?'Ocultar':'Mostrar'} compras do cartão</button></div>
+    ${!L.length&&LC_QUANDO==='rec'&&nFut?`<div class="infobox">Nada até hoje com esses filtros. Há <b>${nFut}</b> lançamento(s) previstos para depois de hoje — veja em <a data-lq2="fut" style="color:var(--accent);cursor:pointer;font-weight:600">Futuros</a>.</div>`:''}
     ${!LC_EDIT&&lcModoLista()?lcListaDias(L):`<div class="twrap" style="max-height:70vh">${LC_EDIT?lcTabelaEd(L):'<table id="tLc"></table>'}</div>`}`;
   v.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{ LC_CHIP=b.dataset.ch; renderView(); });
   v.querySelectorAll('[data-lq]').forEach(b=>b.onclick=()=>{ LC_QUANDO=b.dataset.lq; LC_LIM=60; renderView(); });
+  v.querySelectorAll('[data-lq2]').forEach(b=>b.onclick=()=>{ LC_QUANDO='fut'; renderView(); });
+  if($('#lcCC')) $('#lcCC').onclick=()=>{ LC_CC=!LC_CC; lsSet('fin-lc-cartao2',LC_CC?'1':'0'); if(!LC_CC&&LC_CHIP==='cartao') LC_CHIP='todos'; renderView(); };
   v.querySelectorAll('[data-lco]').forEach(r=>r.onclick=()=>openDetail(LC_LISTA[+r.dataset.lco]));
   if($('#lcMais')) $('#lcMais').onclick=()=>{ LC_LIM+=60; renderView(); };
   if($('#lcEd')) $('#lcEd').onclick=()=>{ if(LC_EDIT) lcSair(); else { LC_EDIT=true; renderView(); } };
   if(LC_EDIT){ lcBindEd(v); }
-  else if(!lcModoLista()) table('tLc',LC('data','tipo','valor','nome','plano','ref','cat','sub','tipoG','forma','sit','linha'),L,{onClick:openDetail,sort:0,dir:LC_QUANDO==='fut'?-1:1,limit:1500});
+  else if(!lcModoLista()){ if(TBL.tLc&&TBL.tLc.q!==LC_QUANDO) delete TBL.tLc; table('tLc',LC('data','tipo','valor','nome','plano','ref','cat','sub','tipoG','forma','sit','linha'),L,{onClick:openDetail,sort:0,dir:LC_QUANDO==='rec'?-1:1,limit:1500}); if(TBL.tLc) TBL.tLc.q=LC_QUANDO; }
   bindExports({lc:()=>exportTable('tLc','lancamentos')});
 }
 function lcTabelaEd(L){
