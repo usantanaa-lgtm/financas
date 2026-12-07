@@ -876,6 +876,13 @@ body.ocultar :is(.dx-v,.dx-dia header b.dx-sd,.dx-dia header span b){filter:blur
 @media (max-width:760px){ .xt-card .dx{max-height:70vh} }
 
 .dx-dia{flex:none}
+
+.mes-pop .mp-h{display:flex;flex-direction:column;gap:4px}
+.mp-ano{display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);border-radius:10px;padding:3px}
+.mp-ano b{font-size:15px}
+.mp-ano button{width:34px;height:30px;border:0;background:none;border-radius:8px;font-size:18px;cursor:pointer;color:var(--ink-2)}
+.mp-ano button:hover:not(:disabled){background:var(--surface)}
+.mp-ano button:disabled{opacity:.3;cursor:default}
 </style>
 <script src="config.js"></script>
 </head>
@@ -4541,7 +4548,8 @@ function renderFaturas(v){
   const cards=cartoesAtivos(); if(!cards.length){ v.innerHTML=pageHead('Faturas','')+'<div class="infobox">Cadastre um cartão em Cadastros → Cartões.</div>'; return; }
   if(!FT.cartao || !cartaoById(FT.cartao)) FT.cartao=cards[0].id;
   const c=cartaoById(FT.cartao);
-  if(!FT.ym){ const t=new Date(); const auto=mesPrimeiraFatura(c,t)||ymOf(t); const aberta=mesesComParcelas(c.id).find(ym=>ym<=auto && (faturaRec(c.id,ym)||{}).status!=='PAGO'); FT.ym = aberta || auto; }
+  if(FT.anoVisto!==ANO){ FT.anoVisto=ANO; if(FT.ym&&+FT.ym.slice(0,4)!==ANO) FT.ym=''; }
+  if(!FT.ym){ const t=new Date(); if(ANO!==t.getFullYear()){ FT.ym=mesesComParcelas(c.id).find(ym=>+ym.slice(0,4)===ANO)||(ANO+'-01'); } else { const auto=mesPrimeiraFatura(c,t)||ymOf(t); const aberta=mesesComParcelas(c.id).find(ym=>ym<=auto && (faturaRec(c.id,ym)||{}).status!=='PAGO'); FT.ym = aberta || auto; } }
   const f=faturaRec(c.id,FT.ym), tot=totalFatura(c.id,FT.ym), pago=f&&f.status==='PAGO';
   const itens=live('compras').filter(p=>p.cartao===c.id && (p.parc||{})[FT.ym]).map(p=>{ const ks=Object.keys(p.parc).sort(); return Object.assign({},p,{vm:p.parc[FT.ym], pn:ks.length>1?(ks.indexOf(FT.ym)+1)+'/'+ks.length:'à vista'}); });
   const prox=[]; for(let k=0;k<12;k++){ const ym=ymAdd(ymOf(new Date()),k); prox.push({ym, v:totalFatura(c.id,ym), st:(faturaRec(c.id,ym)||{}).status}); }
@@ -5553,7 +5561,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.2';
+const APP_VER='1.7.3';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6286,6 +6294,38 @@ renderContas=function(v, rows){
   if($('#xtMais')) $('#xtMais').onclick=()=>{ XT.lim+=30; renderView(); };
 };
 { const t=TABS.find(t=>t.id==='contas'); if(t&&t.render) t.render=renderContas; }
+
+/* =====================================================================
+   v1.7.3 — TROCAR O ANO SEM IR ÀS CONFIGURAÇÕES
+   O app trabalha um ano por vez (as parcelas de 2027 ficam no ano 2027).
+   Agora o ano troca pelo seletor de meses, e um filtro de datas inteiro em
+   outro ano troca o ano sozinho.
+   ===================================================================== */
+function mudarAno(y, manterFiltros){
+  y=+y; if(!y||y===ANO) return; ANO=y; lsSet('fin-ano',String(ANO));
+  if(!manterFiltros){ delete F.sel.mesN; }
+  HM_M=null; try{ FT.ym=''; FT.anoVisto=y; }catch(e){}
+  try{ if(typeof CT!=='undefined'&&CT) CT.m=CT.m||1; }catch(e){}
+  rebuild(); toast('Mostrando '+ANO);
+}
+/* seletor de meses: setas de ano no topo */
+const _abrirMesesV173=abrirMeses;
+abrirMeses=function(btn){
+  _abrirMesesV173(btn); const p=$('#mesPop'); if(!p) return;
+  const pinta=()=>{ const h=p.querySelector('.mp-h'); if(!h||h.querySelector('.mp-ano')) return; const anos=anosDisponiveis();
+    h.innerHTML=`<div class="mp-ano"><button data-mpy="-1" aria-label="Ano anterior" ${anos[0]>=ANO?'disabled':''}>‹</button><b>${ANO}</b><button data-mpy="1" aria-label="Próximo ano" ${anos[anos.length-1]<=ANO?'disabled':''}>›</button></div><span class="note">toque para marcar um ou vários meses</span>`;
+    h.querySelectorAll('[data-mpy]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const L=anosDisponiveis(); const i=L.indexOf(ANO); const ny=L[i+(+b.dataset.mpy)]||ANO+(+b.dataset.mpy); fecharMeses(); mudarAno(ny); setTimeout(()=>{ const nb=$('#fMeses'); if(nb) abrirMeses(nb); },60); }); };
+  pinta(); new MutationObserver(pinta).observe(p,{childList:true});
+};
+/* rótulo do botão de meses mostra o ano quando não é o atual */
+const _mesesLabelV173=mesesLabel;
+mesesLabel=function(){ const l=_mesesLabelV173(); return ANO!==new Date().getFullYear()&&!/\d{4}/.test(l)?l+' · '+ANO:l; };
+/* filtro de datas todo em outro ano: troca o ano junto */
+const _renderViewV173=renderView;
+renderView=function(){
+  try{ if(F.de&&F.ate&&F.de.getFullYear()===F.ate.getFullYear()&&F.de.getFullYear()!==ANO&&anosDisponiveis().includes(F.de.getFullYear())){ const y=F.de.getFullYear(); ANO=y; lsSet('fin-ano',String(y)); HM_M=null; rebuild(); toast('Mostrando '+y+' (período escolhido)'); return; } }catch(e){}
+  _renderViewV173();
+};
 
 </script>
 </body>
