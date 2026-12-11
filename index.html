@@ -896,6 +896,17 @@ body.ocultar :is(.dx-v,.dx-dia header b.dx-sd,.dx-dia header span b){filter:blur
 .cx-dica{margin-top:4px;text-align:right;font-size:11px}
 .twrap.cx-rs.cheio + .cx-dica{display:none}
 @media (max-width:760px){ .twrap.cx-rs{resize:none;height:auto!important;overflow:visible} .cx-dica,#ftAlt{display:none} .cx-flt select,.cx-flt input{flex:1 1 100%} }
+
+/* v1.7.6 largura das colunas */
+table.cw th{position:sticky}
+table.cw th .cw-h{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:3;touch-action:none}
+table.cw th .cw-h::after{content:"";position:absolute;top:22%;bottom:22%;left:7px;width:1px;background:var(--border)}
+table.cw th:hover .cw-h::after,table.cw-drag th .cw-h::after{background:var(--accent);width:2px;left:6px}
+table.cw th:last-child .cw-h{display:none}
+table.cw-on th,table.cw-on td{white-space:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;min-width:0;max-width:none}
+table.cw-on td.num,table.cw-on th.num{white-space:normal}
+table.cw-drag{user-select:none;cursor:col-resize}
+@media (max-width:760px){ table.cw th .cw-h{display:none} }
 </style>
 <script src="config.js"></script>
 </head>
@@ -4616,7 +4627,7 @@ function conferir(cartao, ym, linhas){
 function mostrarConf(c){
   const C=FT.conf; const n=k=>C.res.filter(r=>r.st===k).length;
   $('#ftRes').innerHTML=`<div class="kpis">${kpi('Na fatura do banco',brl(C.totF),C.res.length+' linha(s)','blue')}${kpi('Lançado no app',brl(C.totA),'compras deste cartão em '+ymLabel(FT.ym),'green')}${kpi('Diferença',brl(C.totF-C.totA),'',Math.abs(C.totF-C.totA)<.01?'green':'red')}${kpi('Resultado',n('ok')+' ✔ · '+n('novo')+' ✚ · '+n('dif')+' ≠','✔ lançado · ✚ falta lançar · ≠ mesma compra com valor diferente','amber')}</div>
-    ${C.texto?`<details class="note" style="margin:6px 0"><summary>Ver o texto que o app leu do PDF</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}<div class="twrap"><table><thead><tr><th></th><th>Data</th><th>Lançamento (banco)</th><th>Parcela</th><th class="num">Valor</th><th>Resultado</th></tr></thead><tbody>${C.res.map((r,i)=>`<tr><td>${r.st==='novo'?`<input type="checkbox" data-ci="${i}" ${r.marcar?'checked':''}>`:''}</td><td>${r.l.data?fmtDateS(r.l.data):''}</td><td>${esc(r.l.desc)}</td><td>${esc(r.l.parc)}</td><td class="num">${brl(r.l.valor)}</td><td>${r.st==='ok'?'<span class="st-good">✔ lançado</span>':r.st==='novo'?`<b style="color:var(--warn)">✚ não lançado</b>${r.talvez?`<br><span class="note">Não achei no app. Parecido, mas não é o mesmo: “${esc(r.talvez.p.desc)}” ${brl(r.talvez.v)}${r.talvez.p.data?' em '+fmtDateS(parseISO(r.talvez.p.data)):''}</span>`:''}`:r.st==='dif'?`<b style="color:var(--crit)">≠ valor diferente</b><br><span class="note">No app está ${brl(r.it.v)} em “${esc(r.it.p.desc)}”${r.it.p.data?' ('+fmtDateS(parseISO(r.it.p.data))+')':''} · diferença ${brl(r.l.valor-r.it.v)} · <a href="#" data-cfed="${r.it.p.id}">corrigir</a></span>`:'<span class="note">— pagamento/crédito</span>'}</td></tr>`).join('')}</tbody></table></div>
+    ${C.texto?`<details class="note" style="margin:6px 0"><summary>Ver o texto que o app leu do PDF</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}<div class="twrap"><table id="tConf"><thead><tr><th></th><th>Data</th><th>Lançamento (banco)</th><th>Parcela</th><th class="num">Valor</th><th>Resultado</th></tr></thead><tbody>${C.res.map((r,i)=>`<tr><td>${r.st==='novo'?`<input type="checkbox" data-ci="${i}" ${r.marcar?'checked':''}>`:''}</td><td>${r.l.data?fmtDateS(r.l.data):''}</td><td>${esc(r.l.desc)}</td><td>${esc(r.l.parc)}</td><td class="num">${brl(r.l.valor)}</td><td>${r.st==='ok'?'<span class="st-good">✔ lançado</span>':r.st==='novo'?`<b style="color:var(--warn)">✚ não lançado</b>${r.talvez?`<br><span class="note">Não achei no app. Parecido, mas não é o mesmo: “${esc(r.talvez.p.desc)}” ${brl(r.talvez.v)}${r.talvez.p.data?' em '+fmtDateS(parseISO(r.talvez.p.data)):''}</span>`:''}`:r.st==='dif'?`<b style="color:var(--crit)">≠ valor diferente</b><br><span class="note">No app está ${brl(r.it.v)} em “${esc(r.it.p.desc)}”${r.it.p.data?' ('+fmtDateS(parseISO(r.it.p.data))+')':''} · diferença ${brl(r.l.valor-r.it.v)} · <a href="#" data-cfed="${r.it.p.id}">corrigir</a></span>`:'<span class="note">— pagamento/crédito</span>'}</td></tr>`).join('')}</tbody></table></div>
     ${C.so.length?`<h4>No app, mas não veio na fatura (${C.so.length})</h4><div class="twrap short"><table><tbody>${C.so.map(i=>`<tr class="clk" data-ed="${i.p.id}"><td>${esc(i.p.desc)}</td><td class="num">${brl(i.v)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
   $$('#ftRes [data-ci]').forEach(cb=>cb.onchange=()=>C.res[+cb.dataset.ci].marcar=cb.checked);
   $$('#ftRes [data-ed]').forEach(tr=>tr.onclick=()=>editarCompra(tr.dataset.ed));
@@ -5574,7 +5585,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.5';
+const APP_VER='1.7.6';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6391,6 +6402,30 @@ function ftComprasLigar(){
     document.querySelectorAll('#ftRes [data-cfed]').forEach(a=>a.onclick=e=>{ e.preventDefault(); editarCompra(a.dataset.cfed); }); };
   const T=TABS.find(t=>t.render===_rf); if(T) T.render=renderFaturas; }
 { const _mc=mostrarConf; mostrarConf=function(c){ _mc(c); document.querySelectorAll('#ftRes [data-cfed]').forEach(a=>a.onclick=e=>{ e.preventDefault(); editarCompra(a.dataset.cfed); }); }; }
+
+/* ===== v1.7.6: largura das colunas ajustável com o mouse + quebra de texto ===== */
+function cwLer(k){ try{ return JSON.parse(localStorage.getItem('fin-cw-'+k)||'null'); }catch(e){ return null; } }
+function cwGravar(k,w){ try{ w?localStorage.setItem('fin-cw-'+k,JSON.stringify(w)):localStorage.removeItem('fin-cw-'+k); }catch(e){} }
+function cwAplicar(t,w){ const ths=[...t.querySelectorAll('thead th')]; const box=t.parentElement, cw=box?box.clientWidth:0; const tot=w.reduce((a,b)=>a+b,0); const extra=cw>tot?cw-tot:0;
+  t.classList.add('cw-on'); t.style.tableLayout='fixed'; t.style.width=(tot+extra)+'px'; ths.forEach((th,i)=>th.style.width=(w[i]+(i===ths.length-1?extra:0))+'px'); }
+function colResize(t,key){
+  if(!t||!t.tHead) return; const ths=[...t.querySelectorAll('thead th')]; if(ths.length<2) return;
+  t.classList.add('cw'); const sv=cwLer(key); if(sv&&sv.length===ths.length) cwAplicar(t,sv);
+  if(!t.dataset.cwcap){ t.dataset.cwcap='1'; t.addEventListener('click',e=>{ if(Date.now()-(t._cwFim||0)<350){ e.stopPropagation(); e.preventDefault(); } },true); }
+  ths.forEach((th,i)=>{ if(th.querySelector('.cw-h')) return; const h=document.createElement('span'); h.className='cw-h'; h.title='Arraste para mudar a largura · duplo clique volta ao padrão';
+    h.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); const box=t.parentElement, extra=0;
+      let cur=cwLer(key); if(!cur||cur.length!==ths.length) cur=ths.map(x=>Math.round(x.getBoundingClientRect().width));
+      const x0=e.clientX, w0=cur[i]; h.setPointerCapture(e.pointerId); t.classList.add('cw-drag');
+      const mv=ev=>{ cur[i]=Math.max(48,Math.round(w0+ev.clientX-x0)); cwAplicar(t,cur); };
+      const up=()=>{ h.removeEventListener('pointermove',mv); h.removeEventListener('pointerup',up); h.removeEventListener('pointercancel',up); t.classList.remove('cw-drag'); t._cwFim=Date.now(); cwGravar(key,cur); };
+      h.addEventListener('pointermove',mv); h.addEventListener('pointerup',up); h.addEventListener('pointercancel',up); });
+    h.addEventListener('click',e=>{ e.stopPropagation(); });
+    h.addEventListener('dblclick',e=>{ e.stopPropagation(); cwGravar(key,null); t.classList.remove('cw-on'); t.style.tableLayout=''; t.style.width=''; ths.forEach(x=>x.style.width=''); t._cwFim=Date.now(); });
+    th.appendChild(h); });
+}
+{ const _tb=table; table=function(id,cols,rows,opts){ const r=_tb(id,cols,rows,opts); try{ colResize(document.getElementById(id),id+':'+cols.map(c=>c.h).join('|')); }catch(e){ console.warn(e); } return r; }; }
+{ const _mc2=mostrarConf; mostrarConf=function(c){ _mc2(c); try{ colResize(document.getElementById('tConf'),'tConf'); }catch(e){} }; }
+window.addEventListener('resize',()=>{ document.querySelectorAll('table.cw-on').forEach(t=>{ const k=t.id==='tConf'?'tConf':(TBL[t.id]&&TBL[t.id].cols?t.id+':'+TBL[t.id].cols.map(c=>c.h).join('|'):null); const w=k&&cwLer(k); if(w) cwAplicar(t,w); }); });
 </script>
 </body>
 </html>
