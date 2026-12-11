@@ -5595,7 +5595,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.7';
+const APP_VER='1.7.8';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6507,6 +6507,26 @@ function abrirBuscaRapida(){
   draw_(); setTimeout(()=>inp.focus(),30);
 }
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key==='k'||e.key==='K')){ if(typeof LOCK!=='undefined'&&LOCK.on) return; if(document.getElementById('app')&&document.getElementById('app').classList.contains('hidden')) return; e.preventDefault(); abrirBuscaRapida(); } });
+
+/* ===== v1.7.8: gastos de carro reconhecidos pelo nome (posto, combustível…) também nas análises ===== */
+function tagCarroLista(L){ (L||[]).forEach(o=>{ if(o._tc||o.t!=='D'||(o.src&&o.src.k==='fatura'&&!o.cc)) return; o._tc=1;
+  const txt=[o.plano,o.cat,o.sub,o.ref,o.desc,o.descD,o.obs].join(' ');
+  if(!((o.kw&&o.kw.carro)||CAR_RE.test(norm(txt)))) return;
+  const tipo=(o.kw&&o.kw.carro)?o.kw.cat:carroTipo([o.sub,o.ref,o.desc,o.cat,o.obs].join(' '),o.sub||'AUTOMÓVEL');
+  o.carroTipo=tipo; o.searchTxt=(o.searchTxt||'')+' automovel carro '+norm(tipo);
+  if(o.cc){ if(!o.cat) o.cat='AUTOMÓVEL'; if(!o.sub){ o.sub=tipo; o.subAuto=1; } if(nkey(o.plano)==='cartaocredito') o.plano='AUTOMÓVEL'; } }); }
+{ const _cs=ccSync; ccSync=function(){ _cs(); if(STATE){ tagCarroLista(STATE.lancBase); if(STATE.lancCC) tagCarroLista(STATE.lancCC); } }; }
+{ const _rc=renderCarro; renderCarro=function(v,rows){ _rc(v,rows); try{
+    const I=carroItens().filter(x=>carroOk(x.data,x.mes,[x.desc,x.cat,x.fonte].join(' ')));
+    const semDesp=I.filter(x=>x.fonte==='Aba Carro'&&!x.dupDe);
+    const k=v.querySelector('.kpis'); if(!k||!I.some(x=>x.fonte==='Aba Carro')) return;
+    const d=document.createElement('div'); d.innerHTML=kpi('Abastecimentos sem despesa lançada',semDesp.length?brl(sum(semDesp,x=>x.valor)):'Nenhum',semDesp.length?`${semDesp.length} abastecimento(s) do registro do carro sem compra ou saída com o mesmo valor (até 5 dias) · toque para ver`:'Todos os abastecimentos têm a despesa lançada','red',semDesp.length?'id="caSemDesp" style="cursor:pointer"':'');
+    const el=d.firstElementChild; k.appendChild(el);
+    if(semDesp.length) el.onclick=()=>{ modal(`<div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">Abastecimentos sem despesa lançada</h3><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+      <p class="note">Estes abastecimentos estão no registro do carro, mas não achei uma saída ou compra no cartão com o mesmo valor (diferença de até R$ 0,05) e data próxima (até 5 dias). Por isso eles entram na aba Carro e <b>não</b> aparecem em Despesas. Pode ser que a compra esteja lançada com outro valor (ex.: abastecimento + conveniência na mesma nota) ou que não tenha sido lançada.</p>
+      <div class="twrap short"><table id="tSemD"></table></div>`); table('tSemD',[{h:'Data',v:x=>x.data,f:v=>fmtDateS(v)},{h:'Abastecimento',v:x=>x.desc},{h:'Valor',v:x=>x.valor,num:1,f:brl}],semDesp,{sort:0,dir:1,foot:(c,i)=>i===0?'Total':c.h==='Valor'?brl(sum(semDesp,x=>x.valor)):''}); };
+  }catch(e){ console.warn(e); } };
+  const T=TABS.find(t=>t.render===_rc); if(T) T.render=renderCarro; }
 </script>
 </body>
 </html>
