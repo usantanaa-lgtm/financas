@@ -5561,7 +5561,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.3';
+const APP_VER='1.7.4';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6106,7 +6106,7 @@ function editarCompra(id, foco){
   modal(`<button class="btn small x" data-close>✕</button><h2>Editar compra · ${esc(c.nome||'cartão')}</h2>
     <p class="note">Mude só o que precisar: o valor de uma parcela não mexe nas outras. ${foco?`A parcela da fatura de <b>${ymLabel(foco)}</b> está destacada.`:''}</p>
     <div class="frm ec-frm"><div class="fgrid ec-g">
-      ${field('Descrição',`<input id="ecDesc" value="${esc(p.desc||'')}">`,'span2')}
+      ${field('Descrição',`<input id="ecDesc" value="${esc(p.desc||'')}" placeholder="${esc(p.ref||'Compra no cartão')}">`,'span2',p.desc?'':'Esta compra veio sem descrição da planilha — se deixar vazio, fica “'+esc(p.ref||'Compra no cartão')+'”.')}
       ${field('Data da compra',`<input id="ecData" type="date" value="${esc(p.data||'')}">`)}
       ${field('Referente no cartão',`<input id="ecRef" list="dlEcRef" value="${esc(p.ref||'')}">`)}
       ${field('Categoria',`<input id="ecCat" list="dlEcCat" value="${esc(p.cat||'')}">`)}
@@ -6118,6 +6118,7 @@ function editarCompra(id, foco){
     <div class="twrap short"><table class="ec-t"><thead><tr><th>Nº</th><th>Fatura</th><th class="num">Valor</th><th></th></tr></thead><tbody id="ecTb">${linhas()}</tbody>
       <tfoot><tr><td></td><td>Total da compra</td><td class="num" id="ecTot">${brl(tot())}</td><td></td></tr></tfoot></table></div>
     <div class="fbtns" style="margin-top:8px;flex-wrap:wrap"><button class="btn small" id="ecAdd">+ Parcela</button><span class="spacer"></span><span class="note">Mover todas as parcelas:</span><button class="btn small" id="ecAnt" title="Todas as parcelas uma fatura antes (ex.: começar em dez em vez de jan)">◀ 1 mês antes</button><button class="btn small" id="ecDep" title="Todas as parcelas uma fatura depois">1 mês depois ▶</button></div>
+    <div class="warnbox hidden" id="ecMsg" style="margin-top:10px"></div>
     <div class="fbtns" style="margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="ecOk">Salvar</button><button class="btn" data-close>Cancelar</button><span class="spacer"></span><button class="btn small ghost" id="ecForm" title="Refazer a compra pelo formulário (recalcula todas as parcelas)">Refazer pelo formulário</button><button class="btn small ghost" id="ecDel" style="color:var(--crit)">Excluir compra</button></div>`,
   root=>{
     const bind=()=>{ const tb=root.querySelector('#ecTb'); tb.innerHTML=linhas();
@@ -6133,9 +6134,14 @@ function editarCompra(id, foco){
     root.querySelector('#ecDel').onclick=async()=>{ if(!confirm('Excluir esta compra e todas as parcelas?')) return; del('compras',id); live('carro').filter(a=>a.lanc===id).forEach(a=>del('carro',a.id)); closeModal(); await commit('Compra excluída'); };
     root.querySelector('#ecOk').onclick=async()=>{
       root.querySelectorAll('[data-ecv]').forEach(inp=>{ P[+inp.dataset.ecv].v=Math.round(numBR(inp.value)*100)/100; });
-      const yms=P.map(x=>x.ym); if(new Set(yms).size!==yms.length){ toast('Há duas parcelas na mesma fatura — junte ou mude o mês'); return; }
-      if(P.some(x=>!(x.v>0))){ toast('Toda parcela precisa de valor maior que zero (ou tire a parcela)'); return; }
-      const desc=root.querySelector('#ecDesc').value.trim(); if(!desc){ toast('Falta a descrição'); return; }
+      const aviso=t=>{ const m=root.querySelector('#ecMsg'); if(m){ m.textContent=t; m.classList.remove('hidden'); m.scrollIntoView({block:'nearest'}); } toast(t); };
+      // parcelas zeradas saem; duas no mesmo mês são somadas (avisando)
+      const zer=P.filter(x=>!(x.v>0)).length; const Q=P.filter(x=>x.v>0);
+      if(!Q.length){ aviso('A compra precisa de ao menos uma parcela com valor — para apagar, use Excluir compra'); return; }
+      const junto=new Map(); Q.forEach(x=>junto.set(x.ym,Math.round(((junto.get(x.ym)||0)+x.v)*100)/100)); const dup=Q.length-junto.size;
+      if((zer||dup) && !confirm([zer?`${zer} parcela(s) com valor zero vão sair.`:'', dup?`${dup} parcela(s) caíram no mesmo mês e serão somadas.`:'', 'Salvar assim?'].filter(Boolean).join('\n'))) return;
+      P=[...junto].map(([ym,v])=>({ym,v}));
+      const desc=root.querySelector('#ecDesc').value.trim()||p.desc||root.querySelector('#ecRef').value.trim()||p.ref||'Compra no cartão';
       const parc={}; P.slice().sort((a,b)=>a.ym.localeCompare(b.ym)).forEach(x=>parc[x.ym]=est?-x.v:x.v);
       const totV=Math.round(tot()*100)/100;
       const rec=Object.assign({},p,{desc, data:root.querySelector('#ecData').value||p.data, ref:root.querySelector('#ecRef').value.trim(), cat:root.querySelector('#ecCat').value.trim(), sub:root.querySelector('#ecSub').value.trim(), obs:root.querySelector('#ecObs').value.trim(), parc, n:P.length, valor:est?-totV:totV,
