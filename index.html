@@ -2170,11 +2170,12 @@ function renderAgenda(v, rows){
       ${kpi('Total a pagar em aberto',brl(sum(D,o=>o.valor)+sum(semAberto('D'),o=>o.valor)),(D.length+semAberto('D').length)+' linha(s) da SAÍDA sem status PAGO','orange')}
       ${kpi('Total a receber em aberto',brl(sum(Rr,o=>o.valor)+sum(semAberto('R'),o=>o.valor)),(Rr.length+semAberto('R').length)+' linha(s) da ENTRADA sem status PAGO','green')}
     </div><div class="kpis">
-      ${kpi('Atrasadas',`<span class="${at.length?'st-crit':''}">${brl(sum(at,o=>o.valor))}</span>`,at.length+' conta(s)','red')}
+      ${kpi('A pagar atrasado',`<span class="${at.length?'st-crit':''}">${brl(sum(at,o=>o.valor))}</span>`,at.length+' conta(s) vencida(s)','red')}
+      ${(()=>{ const ra=Rr.filter(o=>o.atrasado); return kpi('A receber atrasado',`<span class="${ra.length?'st-warn':''}">${brl(sum(ra,o=>o.valor))}</span>`,ra.length?ra.length+' recebimento(s) com data vencida':'✓ Nenhum','amber'); })()}
       ${kpi('Vencem hoje',brl(sum(hoje,o=>o.valor)),hoje.length+' conta(s)','amber')}
       ${kpi('Próximos 7 dias',brl(sum(p7,o=>o.valor)),p7.length+' conta(s)','amber')}
       ${kpi('Próximos 30 dias',brl(sum(p30,o=>o.valor)),p30.length+' conta(s)','orange')}
-      ${kpi('A receber (30 dias)',brl(sum(r30,o=>o.valor)),r30.length+' lançamento(s)','green')}
+      ${kpi('A receber (30 dias)',brl(sum(r30,o=>o.valor)),r30.length+' lançamento(s), incluindo os atrasados','green')}
       ${kpi('Saldo projetado em 30 dias',brl(proj30),'Saldo atual + a receber − a pagar − atrasadas','blue','',proj30<0?'neg':'')}
     </div>
     <div class="grid">
@@ -5524,16 +5525,17 @@ const kDias=(o,n)=>{ const h=KHOJE(); const lim=new Date(h); lim.setDate(lim.get
 const kMesDe=l=>{ const i=MESES_LONG.findIndex(m=>new RegExp('\\b'+m+'\\b','i').test(l)); return i>=0?i+1:null; };
 /* nome do cartão (ou começo do nome) → o que entra nele */
 const KDEFS=[
-  [/^(contas )?atrasadas$/i, {p:o=>o.atrasado, vl:'Em atraso'}],
+  [/^(contas )?atrasadas$|^a pagar atrasad/i, {p:o=>o.t==='D'&&o.atrasado, vl:'Em atraso'}],
+  [/^a receber atrasad|^recebimentos atrasad/i, {p:o=>o.t==='R'&&o.atrasado, vl:'Em atraso'}],
   [/^(total de )?despesas$/i, {p:o=>o.t==='D'}],
   [/^(total de )?receitas$/i, {p:o=>o.t==='R'}],
   [/^(total )?a pagar em aberto$/i, {p:o=>o.t==='D'&&!o.pago, bruto:1}],
   [/^(total )?a receber em aberto$/i, {p:o=>o.t==='R'&&!o.pago, bruto:1}],
   [/^já pago/i, {p:o=>o.t==='D'&&o.pago, bruto:1}],
   [/^já recebido/i, {p:o=>o.t==='R'&&o.pago, bruto:1}],
-  [/^vencem hoje$/i, {p:o=>!o.pago&&o.data&&o.data.getTime()===KHOJE().getTime(), bruto:1}],
-  [/^(vencem em|próximos) 7 dias$/i, {p:o=>!o.pago&&o.data&&kDias(o,7), bruto:1}],
-  [/^próximos 30 dias$/i, {p:o=>!o.pago&&o.data&&kDias(o,30), bruto:1}],
+  [/^vencem hoje$/i, {p:o=>o.t==='D'&&!o.pago&&o.data&&o.data.getTime()===KHOJE().getTime(), bruto:1}],
+  [/^(vencem em|próximos) 7 dias$/i, {p:o=>o.t==='D'&&!o.pago&&o.data&&kDias(o,7), bruto:1}],
+  [/^próximos 30 dias$/i, {p:o=>o.t==='D'&&!o.pago&&o.data&&kDias(o,30), bruto:1}],
   [/^pagos sem conta$/i, {p:o=>o.pago&&!o.conta, bruto:1}],
   [/^falta pagar em /i, {mes:1, p:(o,m)=>o.t==='D'&&!o.pago&&o.mes===m&&o.ano===STATE.ano, bruto:1}],
   [/^resultado de /i, {mes:1, p:(o,m)=>o.mes===m&&o.ano===STATE.ano, nf:1, saldo:1}],
@@ -5595,7 +5597,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.8';
+const APP_VER='1.7.9';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
