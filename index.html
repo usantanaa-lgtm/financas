@@ -883,6 +883,19 @@ body.ocultar :is(.dx-v,.dx-dia header b.dx-sd,.dx-dia header span b){filter:blur
 .mp-ano button{width:34px;height:30px;border:0;background:none;border-radius:8px;font-size:18px;cursor:pointer;color:var(--ink-2)}
 .mp-ano button:hover:not(:disabled){background:var(--surface)}
 .mp-ano button:disabled{opacity:.3;cursor:default}
+
+/* v1.7.5 lista recolhível */
+.cx-bh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cx-bh h3{cursor:pointer}
+.cx-tog{width:28px;height:28px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer;font-size:14px;line-height:1;flex:none}
+.cx-flt{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;align-items:center}
+.cx-flt input{flex:1 1 240px;min-width:180px}
+.cx-flt select{flex:0 1 200px}
+.twrap.cx-rs{resize:vertical;max-height:none;min-height:160px}
+.twrap.cx-rs.cheio{resize:none;height:auto;overflow:visible}
+.cx-dica{margin-top:4px;text-align:right;font-size:11px}
+.twrap.cx-rs.cheio + .cx-dica{display:none}
+@media (max-width:760px){ .twrap.cx-rs{resize:none;height:auto!important;overflow:visible} .cx-dica,#ftAlt{display:none} .cx-flt select,.cx-flt input{flex:1 1 100%} }
 </style>
 <script src="config.js"></script>
 </head>
@@ -4559,11 +4572,11 @@ function renderFaturas(v){
     <div class="ttools ft-head"><button class="btn small" id="ftPrev" aria-label="Mês anterior">◀</button><b>Fatura de ${ymLabel(FT.ym)}</b><button class="btn small" id="ftNext" aria-label="Próximo mês">▶</button><span class="spacer"></span><button class="btn small primary" id="ftNova">+ Compra neste cartão</button></div>
     <div class="kpis">${kpi('Total da fatura',brl(tot),itens.length+' item(ns)','blue')}${kpi('Situação',pago?'Paga':'Em aberto',pago?(f.pagoCom?'💳 paga com '+esc((cartaoById(f.pagoCom)||{}).nome||'outro cartão'):f.conta?'🏦 '+esc(f.conta):'')+(f.dataPag?' · '+fmtDateS(parseISO(f.dataPag)):''):'vence dia '+(c.venc||'—'),pago?'green':'amber')}${!c.limite?'':kpi('Limite livre',c.limite?brl(c.limite-sum(live('compras').filter(p=>p.cartao===c.id),p=>sum(Object.entries(p.parc||{}).filter(([k])=>k>=FT.ym),([,x])=>x))):'—',c.limite?'de '+brl(c.limite):'sem limite no cadastro','green')}${f&&f.valorPago!=null&&pago&&Math.abs(f.valorPago-tot)>.005?kpi('Valor pago',brl(f.valorPago),'diferente do total','purple'):''}</div>
     <div class="fbtns"><button class="btn" id="ftEditar" title="Mudar o vencimento desta fatura, a data do pagamento, a conta ou o valor pago">📅 Editar vencimento e pagamento</button>${pago?'<button class="btn" id="ftReabrir">Reabrir fatura</button>':`${semContas()?'':`<select id="ftConta">${opt(contasAtivas(),(f&&f.conta)||c.conta||'','Conta que pagou (opcional)')}</select>`}<input type="date" id="ftData" value="${hojeISO()}" title="Data do pagamento"><input id="ftValor" inputmode="decimal" value="${esc(fmtNumBR(tot))}" style="width:120px" title="Valor pago (mude se pagou com juros ou só uma parte)"><button class="btn primary" id="ftPagar" ${tot?'':'disabled'}>Pagar fatura</button>${cartoesAtivos().length>1&&tot?'<button class="btn" id="ftPagarCC">💳 Pagar com outro cartão</button>':''}<span class="note">Pagou um valor diferente? Mude o valor: o app pergunta se foi juros ou pagamento parcial.</span>`}</div>
-    <div class="grid"><div class="card c12"><h3>Compras da fatura</h3><div class="twrap"><table id="tFt"></table></div></div>
+    <div class="grid"><div class="card c12 cx-box" id="ftBox">${ftComprasHead()}</div>
     <div class="card c12"><h3>Conferir com a fatura do banco</h3><div class="sub">Escolha a fatura baixada do banco (PDF, Excel ou CSV — Itaú, Mercado Pago, PicPay, Nubank…). O app compara com as compras deste cartão em ${ymLabel(FT.ym)}.</div>
       <div class="fbtns"><label class="btn"><input type="file" id="ftArq" accept=".xlsx,.xls,.csv,.pdf,application/pdf" hidden>📄 Escolher arquivo da fatura (PDF, Excel ou CSV)</label>${FT.conf?'<button class="btn primary" id="ftImp">Importar os não lançados marcados</button><button class="btn" id="ftLimpa">Limpar</button>':''}</div>
       <div id="ftRes"></div></div></div>`;
-  table('tFt',[{h:'Data',v:p=>parseISO(p.data),f:v=>v?fmtDateS(v):''},{h:'Lançamento',v:p=>p.desc,html:p=>`<b>${esc(p.desc||'—')}</b>${p.by?`<br><span class="note">${esc(p.by)}</span>`:''}`},{h:'Categoria',v:p=>p.sub||p.cat||p.ref},{h:'Parcela',v:p=>p.pn},{h:'Valor',v:p=>p.vm,num:1,f:brl}],itens,{onClick:p=>editarCompra(p.id),empty:'Nenhuma compra nesta fatura.',foot:(col,i)=>i===0?'Total':col.h==='Valor'?brl(tot):''});
+  FT.itens=itens; FT.tot=tot; ftComprasTabela();
   v.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>{ FT.cartao=b.dataset.card; FT.ym=''; FT.conf=null; renderFaturas(v); });
   v.querySelectorAll('[data-ym]').forEach(r=>r.onclick=()=>{ FT.ym=r.dataset.ym; FT.conf=null; renderFaturas(v); });
   $('#ftPrev').onclick=()=>{ FT.ym=ymAdd(FT.ym,-1); FT.conf=null; renderFaturas(v); }; $('#ftNext').onclick=()=>{ FT.ym=ymAdd(FT.ym,1); FT.conf=null; renderFaturas(v); };
@@ -4597,13 +4610,13 @@ function conferir(cartao, ym, linhas){
   const itens=live('compras').filter(p=>p.cartao===cartao && (p.parc||{})[ym]).map(p=>({p, v:p.parc[ym], usado:false}));
   const res=linhas.map(l=>({l, st:'', it:null, marcar:false}));
   res.forEach(r=>{ if(r.l.valor<=0 || /^pagamento/.test(norm(r.l.desc))){ r.st='ign'; return; } const c=itens.filter(i=>!i.usado && Math.abs(i.v-r.l.valor)<0.005).sort((a,b)=>parecido(r.l.desc,b.p.desc)-parecido(r.l.desc,a.p.desc))[0]; if(c){ c.usado=true; r.st='ok'; r.it=c; } });
-  res.forEach(r=>{ if(r.st) return; const c=itens.filter(i=>!i.usado).map(i=>({i,s:parecido(r.l.desc,i.p.desc)})).sort((a,b)=>b.s-a.s)[0]; if(c&&c.s>=.5){ c.i.usado=true; r.st='dif'; r.it=c.i; } else { r.st='novo'; r.marcar=true; } });
+  res.forEach(r=>{ if(r.st) return; const c=itens.filter(i=>!i.usado).map(i=>({i,s:parecidoForte(r.l.desc,i.p.desc),d:diasEntre(r.l.data,i.p.data)})).filter(x=>x.d<=4).sort((a,b)=>b.s-a.s||a.d-b.d)[0]; if(c&&c.s>=.5){ c.i.usado=true; r.st='dif'; r.it=c.i; } else { r.st='novo'; r.marcar=true; const w=itens.filter(i=>!i.usado).map(i=>({i,s:parecido(r.l.desc,i.p.desc)})).sort((a,b)=>b.s-a.s)[0]; if(w&&w.s>=.5) r.talvez=w.i; } });
   return {res, so:itens.filter(i=>!i.usado), totF:sum(res.filter(r=>r.st!=='ign'),r=>r.l.valor), totA:sum(itens,i=>i.v)};
 }
 function mostrarConf(c){
   const C=FT.conf; const n=k=>C.res.filter(r=>r.st===k).length;
-  $('#ftRes').innerHTML=`<div class="kpis">${kpi('Na fatura do banco',brl(C.totF),C.res.length+' linha(s)','blue')}${kpi('No app',brl(C.totA),'','green')}${kpi('Diferença',brl(C.totF-C.totA),'',Math.abs(C.totF-C.totA)<.01?'green':'red')}${kpi('Resultado',n('ok')+' ✔ · '+n('novo')+' ✚ · '+n('dif')+' ≠','✔ lançado · ✚ falta lançar · ≠ valor diferente','amber')}</div>
-    ${C.texto?`<details class="note" style="margin:6px 0"><summary>Ver o texto que o app leu do PDF</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}<div class="twrap"><table><thead><tr><th></th><th>Data</th><th>Lançamento (banco)</th><th>Parcela</th><th class="num">Valor</th><th>Resultado</th></tr></thead><tbody>${C.res.map((r,i)=>`<tr><td>${r.st==='novo'?`<input type="checkbox" data-ci="${i}" ${r.marcar?'checked':''}>`:''}</td><td>${r.l.data?fmtDateS(r.l.data):''}</td><td>${esc(r.l.desc)}</td><td>${esc(r.l.parc)}</td><td class="num">${brl(r.l.valor)}</td><td>${r.st==='ok'?'<span class="st-good">✔ lançado</span>':r.st==='novo'?'<b style="color:var(--warn)">✚ não lançado</b>':r.st==='dif'?`<b style="color:var(--crit)">≠ no app ${brl(r.it.v)}</b> (${esc(r.it.p.desc)})`:'<span class="note">— pagamento/crédito</span>'}</td></tr>`).join('')}</tbody></table></div>
+  $('#ftRes').innerHTML=`<div class="kpis">${kpi('Na fatura do banco',brl(C.totF),C.res.length+' linha(s)','blue')}${kpi('Lançado no app',brl(C.totA),'compras deste cartão em '+ymLabel(FT.ym),'green')}${kpi('Diferença',brl(C.totF-C.totA),'',Math.abs(C.totF-C.totA)<.01?'green':'red')}${kpi('Resultado',n('ok')+' ✔ · '+n('novo')+' ✚ · '+n('dif')+' ≠','✔ lançado · ✚ falta lançar · ≠ mesma compra com valor diferente','amber')}</div>
+    ${C.texto?`<details class="note" style="margin:6px 0"><summary>Ver o texto que o app leu do PDF</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}<div class="twrap"><table><thead><tr><th></th><th>Data</th><th>Lançamento (banco)</th><th>Parcela</th><th class="num">Valor</th><th>Resultado</th></tr></thead><tbody>${C.res.map((r,i)=>`<tr><td>${r.st==='novo'?`<input type="checkbox" data-ci="${i}" ${r.marcar?'checked':''}>`:''}</td><td>${r.l.data?fmtDateS(r.l.data):''}</td><td>${esc(r.l.desc)}</td><td>${esc(r.l.parc)}</td><td class="num">${brl(r.l.valor)}</td><td>${r.st==='ok'?'<span class="st-good">✔ lançado</span>':r.st==='novo'?`<b style="color:var(--warn)">✚ não lançado</b>${r.talvez?`<br><span class="note">Não achei no app. Parecido, mas não é o mesmo: “${esc(r.talvez.p.desc)}” ${brl(r.talvez.v)}${r.talvez.p.data?' em '+fmtDateS(parseISO(r.talvez.p.data)):''}</span>`:''}`:r.st==='dif'?`<b style="color:var(--crit)">≠ valor diferente</b><br><span class="note">No app está ${brl(r.it.v)} em “${esc(r.it.p.desc)}”${r.it.p.data?' ('+fmtDateS(parseISO(r.it.p.data))+')':''} · diferença ${brl(r.l.valor-r.it.v)} · <a href="#" data-cfed="${r.it.p.id}">corrigir</a></span>`:'<span class="note">— pagamento/crédito</span>'}</td></tr>`).join('')}</tbody></table></div>
     ${C.so.length?`<h4>No app, mas não veio na fatura (${C.so.length})</h4><div class="twrap short"><table><tbody>${C.so.map(i=>`<tr class="clk" data-ed="${i.p.id}"><td>${esc(i.p.desc)}</td><td class="num">${brl(i.v)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
   $$('#ftRes [data-ci]').forEach(cb=>cb.onchange=()=>C.res[+cb.dataset.ci].marcar=cb.checked);
   $$('#ftRes [data-ed]').forEach(tr=>tr.onclick=()=>editarCompra(tr.dataset.ed));
@@ -5561,7 +5574,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.4';
+const APP_VER='1.7.5';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6333,6 +6346,51 @@ renderView=function(){
   _renderViewV173();
 };
 
+
+/* ===== v1.7.5: compras da fatura com recolher, altura ajustável e filtros; conferência mais rigorosa ===== */
+var FTF={q:'',pes:'',cat:'',par:''};
+const GENERICAS=new Set(['posto','postos','mercado','supermercado','farmacia','drogaria','uber','loja','lojas','restaurante','padaria','auto','center','comercio','servicos','pagamento','pag','ltda','brasil','camacari','camacaribr','salvador','paulobr','saopaulo','sao','paulo','com','www']);
+function parecidoForte(a,b){ const f=x=>palavras(x).filter(w=>!GENERICAS.has(w)); const A=f(a), B=f(b); if(!A.length||!B.length) return 0; let n=0; A.forEach(x=>{ if(B.some(y=>y===x||(x.length>=5&&y.includes(x))||(y.length>=5&&x.includes(y)))) n++; }); return n/Math.min(A.length,B.length); }
+function diasEntre(a,b){ const da=a instanceof Date?a:(a?parseISO(a):null), db=b instanceof Date?b:(b?parseISO(b):null); if(!da||!db||isNaN(da)||isNaN(db)) return 0; return Math.abs(Math.round((da-db)/864e5)); }
+function ftPref(k,d){ try{ const v=localStorage.getItem('fin-ft-'+k); return v==null?d:v; }catch(e){ return d; } }
+function ftSetPref(k,v){ try{ localStorage.setItem('fin-ft-'+k,v); }catch(e){} }
+function ftComprasHead(){
+  const fech=ftPref('fechado','0')==='1';
+  return `<div class="cx-bh"><button class="cx-tog" id="ftTog" aria-expanded="${!fech}" title="Recolher ou abrir a lista">${fech?'▸':'▾'}</button><h3 style="margin:0">Compras da fatura</h3><span class="note" id="ftCnt"></span><span class="spacer"></span><button class="btn small" id="ftAlt" title="Mostrar a lista inteira, sem rolagem">${ftPref('cheio','0')==='1'?'↕ Altura fixa':'↕ Mostrar tudo'}</button></div>
+  <div id="ftBody" ${fech?'hidden':''}><div class="cx-flt"><input id="ftQ" type="search" placeholder="🔎 Buscar lançamento ou categoria" value="${esc(FTF.q)}"><select id="ftPes"></select><select id="ftCat"></select><select id="ftPar"><option value="">Todas as parcelas</option><option value="v">Só à vista</option><option value="p">Só parceladas</option></select><button class="btn small" id="ftLimpaF">Limpar filtros</button></div>
+  <div class="twrap cx-rs${ftPref('cheio','0')==='1'?' cheio':''}" id="ftWrap" style="${ftPref('cheio','0')==='1'?'':'height:'+ftPref('alt','420')+'px'}"><table id="tFt"></table></div><div class="note cx-dica">Arraste o canto inferior direito da lista para aumentar ou diminuir.</div></div>`;
+}
+function ftComprasTabela(){
+  const itens=FT.itens||[], el=document.getElementById('tFt'); if(!el) return;
+  const pes=[...new Set(itens.map(p=>p.by||'').filter(Boolean))].sort(), cat=[...new Set(itens.map(p=>p.sub||p.cat||p.ref||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  if(FTF.pes&&!pes.includes(FTF.pes)) FTF.pes=''; if(FTF.cat&&!cat.includes(FTF.cat)) FTF.cat='';
+  const sp=$('#ftPes'), sc=$('#ftCat'), sq=$('#ftQ'), sr=$('#ftPar');
+  if(sp){ sp.innerHTML='<option value="">Todas as pessoas</option>'+pes.map(x=>`<option ${x===FTF.pes?'selected':''}>${esc(x)}</option>`).join(''); sp.hidden=pes.length<2&&!FTF.pes; }
+  if(sc) sc.innerHTML='<option value="">Todas as categorias</option>'+cat.map(x=>`<option ${x===FTF.cat?'selected':''}>${esc(x)}</option>`).join('');
+  if(sr) sr.value=FTF.par;
+  const q=norm(FTF.q);
+  const rows=itens.filter(p=>(!q||norm([p.desc,p.sub,p.cat,p.ref,p.by].join(' ')).includes(q)) && (!FTF.pes||p.by===FTF.pes) && (!FTF.cat||(p.sub||p.cat||p.ref)===FTF.cat) && (!FTF.par||(FTF.par==='v'?p.pn==='à vista':p.pn!=='à vista')));
+  const filt=rows.length!==itens.length, totR=sum(rows,p=>p.vm);
+  const cnt=$('#ftCnt'); if(cnt) cnt.textContent=filt?`${rows.length} de ${itens.length} · ${brl(totR)} de ${brl(FT.tot)}`:`${itens.length} item(ns) · ${brl(FT.tot)}`;
+  const lf=$('#ftLimpaF'); if(lf) lf.hidden=!filt;
+  table('tFt',[{h:'Data',v:p=>parseISO(p.data),f:v=>v?fmtDateS(v):''},{h:'Lançamento',v:p=>p.desc,html:p=>`<b>${esc(p.desc||'—')}</b>${p.by?`<br><span class="note">${esc(p.by)}</span>`:''}`},{h:'Categoria',v:p=>p.sub||p.cat||p.ref},{h:'Parcela',v:p=>p.pn},{h:'Valor',v:p=>p.vm,num:1,f:brl}],rows,{onClick:p=>editarCompra(p.id),empty:filt?'Nenhuma compra com esses filtros.':'Nenhuma compra nesta fatura.',foot:(col,i)=>i===0?(filt?'Total filtrado':'Total'):col.h==='Valor'?brl(filt?totR:FT.tot):''});
+}
+function ftComprasLigar(){
+  const box=$('#ftBox'); if(!box||box.dataset.on) return; box.dataset.on='1';
+  $('#ftTog').onclick=()=>{ const b=$('#ftBody'), fech=!b.hidden; b.hidden=fech; ftSetPref('fechado',fech?'1':'0'); $('#ftTog').textContent=fech?'▸':'▾'; $('#ftTog').setAttribute('aria-expanded',!fech); };
+  box.querySelector('.cx-bh h3').onclick=()=>$('#ftTog').click();
+  $('#ftAlt').onclick=()=>{ const w=$('#ftWrap'), ch=!w.classList.contains('cheio'); w.classList.toggle('cheio',ch); w.style.height=ch?'':ftPref('alt','420')+'px'; ftSetPref('cheio',ch?'1':'0'); $('#ftAlt').textContent=ch?'↕ Altura fixa':'↕ Mostrar tudo'; };
+  let tq; $('#ftQ').oninput=e=>{ clearTimeout(tq); tq=setTimeout(()=>{ FTF.q=e.target.value; ftComprasTabela(); },150); };
+  $('#ftPes').onchange=e=>{ FTF.pes=e.target.value; ftComprasTabela(); };
+  $('#ftCat').onchange=e=>{ FTF.cat=e.target.value; ftComprasTabela(); };
+  $('#ftPar').onchange=e=>{ FTF.par=e.target.value; ftComprasTabela(); };
+  $('#ftLimpaF').onclick=()=>{ FTF={q:'',pes:'',cat:'',par:''}; $('#ftQ').value=''; ftComprasTabela(); };
+  const w=$('#ftWrap'); if(w&&window.ResizeObserver){ let t; new ResizeObserver(()=>{ if(w.classList.contains('cheio')||!w.offsetHeight) return; clearTimeout(t); t=setTimeout(()=>ftSetPref('alt',Math.max(160,Math.round(w.offsetHeight))),250); }).observe(w); }
+}
+{ const _rf=renderFaturas; renderFaturas=function(v){ _rf(v); ftComprasLigar(); ftComprasTabela();
+    document.querySelectorAll('#ftRes [data-cfed]').forEach(a=>a.onclick=e=>{ e.preventDefault(); editarCompra(a.dataset.cfed); }); };
+  const T=TABS.find(t=>t.render===_rf); if(T) T.render=renderFaturas; }
+{ const _mc=mostrarConf; mostrarConf=function(c){ _mc(c); document.querySelectorAll('#ftRes [data-cfed]').forEach(a=>a.onclick=e=>{ e.preventDefault(); editarCompra(a.dataset.cfed); }); }; }
 </script>
 </body>
 </html>
