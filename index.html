@@ -907,6 +907,16 @@ table.cw-on th,table.cw-on td{white-space:normal;overflow-wrap:break-word;hyphen
 table.cw-on td.num,table.cw-on th.num{white-space:normal}
 table.cw-drag{user-select:none;cursor:col-resize}
 @media (max-width:760px){ table.cw th .cw-h{display:none} }
+
+/* v1.7.7 busca rápida */
+.bk-l{margin-top:10px;max-height:min(55vh,440px);overflow:auto;border:1px solid var(--border);border-radius:10px}
+.bk-i{display:grid;grid-template-columns:130px 1fr auto;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--grid)}
+.bk-i:last-child{border-bottom:0}
+.bk-i.on{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--accent)}
+.bk-t{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.bk-v{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-n{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:760px){ .bk-i{grid-template-columns:90px 1fr auto} }
 </style>
 <script src="config.js"></script>
 </head>
@@ -1691,7 +1701,7 @@ function openDetail(o){
 function closeDetail(){ $('#drawer').classList.add('hidden'); $('#drawerBg').classList.add('hidden'); }
 function modal(html, onMount){
   const root=$('#modalRoot'); root.innerHTML=`<div class="ov" id="ov"><div class="modal">${html}</div></div>`;
-  $('#ov').addEventListener('click',e=>{ if(e.target.id!=='ov') return; if(root.querySelector('.modal input:not([type=checkbox]):not([type=radio]),.modal textarea,.modal select')){ const m=root.querySelector('.modal'); m.classList.remove('ov-shake'); void m.offsetWidth; m.classList.add('ov-shake'); toast('Use Salvar ou ✕ para fechar'); return; } closeModal(); });
+  $('#ov').addEventListener('click',e=>{ if(e.target.id!=='ov') return; if(!root.querySelector('[data-livre]') && root.querySelector('.modal input:not([type=checkbox]):not([type=radio]),.modal textarea,.modal select')){ const m=root.querySelector('.modal'); m.classList.remove('ov-shake'); void m.offsetWidth; m.classList.add('ov-shake'); toast('Use Salvar ou ✕ para fechar'); return; } closeModal(); });
   root.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeModal);
   if(onMount) onMount(root);
 }
@@ -5585,7 +5595,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.7.6';
+const APP_VER='1.7.7';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6426,6 +6436,77 @@ function colResize(t,key){
 { const _tb=table; table=function(id,cols,rows,opts){ const r=_tb(id,cols,rows,opts); try{ colResize(document.getElementById(id),id+':'+cols.map(c=>c.h).join('|')); }catch(e){ console.warn(e); } return r; }; }
 { const _mc2=mostrarConf; mostrarConf=function(c){ _mc2(c); try{ colResize(document.getElementById('tConf'),'tConf'); }catch(e){} }; }
 window.addEventListener('resize',()=>{ document.querySelectorAll('table.cw-on').forEach(t=>{ const k=t.id==='tConf'?'tConf':(TBL[t.id]&&TBL[t.id].cols?t.id+':'+TBL[t.id].cols.map(c=>c.h).join('|'):null); const w=k&&cwLer(k); if(w) cwAplicar(t,w); }); });
+
+/* ===== v1.7.7: faturas abertas por compra nas análises · Ctrl+K · clique certo nas barras ===== */
+var CC_TABS=new Set(['painel','despesas','orcamento','fixas','budget','classificacao','diaadia','comparativo','tendencia','pivot','previsoes']);
+var CC_ABRIR=(()=>{ try{ return localStorage.getItem('fin-cc-abrir')!=='0'; }catch(e){ return true; } })();
+function montarLancCC(S){
+  const out=[], novos=[];
+  S.lanc.forEach(o=>{
+    if(!(o.src&&o.src.k==='fatura')){ out.push(o); return; }
+    const c=cartaoById(o.src.cartao)||{}, ym=o.src.ym;
+    const ps=live('compras').filter(p=>p.cartao===o.src.cartao && +((p.parc||{})[ym]||0));
+    let soma=0;
+    ps.forEach(p=>{ const v=+p.parc[ym]; soma+=v; const ks=Object.keys(p.parc).sort(); const pn=ks.length>1?` (${ks.indexOf(ym)+1}/${ks.length})`:'';
+      const n=Object.assign({},o,{id:++LID, desc:(p.desc||p.ref||'Compra no cartão')+pn, descD:'', plano:p.plano||p.cat||o.plano, ref:p.ref||o.ref, cat:p.cat||'', sub:p.sub||'', valor:v, obs:`💳 ${c.nome||'Cartão'} · fatura de ${ymLabel(ym)}${p.obs?' · '+p.obs:''}`, by:p.by, src:{k:'fatura',cartao:o.src.cartao,ym,compra:p.id}, cc:p.id});
+      novos.push(n); out.push(n); });
+    const resto=Math.round((o.valor-soma)*100)/100;
+    if(Math.abs(resto)>=0.01){ const n=Object.assign({},o,{id:++LID, desc:'Fatura '+(c.nome||'')+' — juros/ajustes', valor:resto, cc:0}); novos.push(n); out.push(n); }
+  });
+  novos.forEach(o=>{ o.nome=o.desc||o.sub||o.plano||'(sem descrição)'; });
+  if(novos.length){ try{ applyClass(Object.assign({},S,{lanc:novos})); }catch(e){}
+    novos.forEach(o=>{ o.searchTxt=norm([o.plano,o.ref,o.desc,o.descD,o.cat,o.sub,o.forma,o.status,o.obs,o.tipoG,'cartao'].join(' ')); try{ o.kw=kwClass([o.plano,o.ref,o.desc,o.cat,o.sub,o.obs].join(' '),S); }catch(e){} }); }
+  out.sort((a,b)=>a.data-b.data||a.id-b.id);
+  return out;
+}
+function ccSync(){ if(!STATE) return; if(!STATE.lancBase) STATE.lancBase=STATE.lanc; const on=CC_ABRIR&&CC_TABS.has(TAB);
+  if(on&&!STATE.lancCC){ try{ STATE.lancCC=montarLancCC(Object.assign({},STATE,{lanc:STATE.lancBase})); }catch(e){ console.warn(e); STATE.lancCC=STATE.lancBase; } }
+  STATE.lanc=on?STATE.lancCC:STATE.lancBase; }
+{ const _bfo=buildFilterOptions; buildFilterOptions=function(){ ccSync(); return _bfo.apply(this,arguments); }; }
+{ const _rv=renderView; renderView=function(){ const antes=STATE&&STATE.lanc; ccSync(); if(STATE&&antes&&antes!==STATE.lanc){ try{ buildFilterOptions(); }catch(e){} } return _rv.apply(this,arguments); }; }
+{ const _rfb=renderFilterBar; renderFilterBar=function(){ ccSync(); const r=_rfb.apply(this,arguments);
+    const top=document.querySelector('#fbar .fbar-top');
+    if(top&&CC_TABS.has(TAB)&&!top.querySelector('#fCC')){ const sp=document.createElement('span'); sp.className='seg'; sp.id='fCC';
+      sp.title='Fatura = o cartão aparece como uma conta só (“Fatura VISA”). Por compra = cada compra da fatura entra com a categoria dela (combustível, mercado…). O total é o mesmo.';
+      sp.innerHTML=`<button data-cc="0" aria-pressed="${!CC_ABRIR}">💳 Fatura</button><button data-cc="1" aria-pressed="${CC_ABRIR}">Por compra</button>`;
+      const ref=top.querySelector('.seg'); if(ref&&ref.nextSibling) top.insertBefore(sp,ref.nextSibling); else top.insertBefore(sp,top.children[1]||null);
+      sp.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{ CC_ABRIR=b.dataset.cc==='1'; try{ localStorage.setItem('fin-cc-abrir',CC_ABRIR?'1':'0'); }catch(e){} ccSync(); buildFilterOptions(); renderFilterBar(); renderView(); }); }
+    const q=document.getElementById('fQ'); if(q&&window.matchMedia&&matchMedia('(pointer:fine)').matches&&!/Ctrl\+K/.test(q.placeholder)) q.placeholder='Buscar descrição, categoria, observação…  (Ctrl+K)';
+    return r; }; }
+{ const _od=openDetail; openDetail=function(o){ if(o&&o.cc&&typeof editarCompra==='function'){ return editarCompra(o.cc); } return _od.apply(this,arguments); }; }
+
+/* clique nas barras: pega a barra da linha/coluna onde o mouse está, não a "mais próxima" do centro */
+{ const _dr=draw; draw=function(id,cfg,opt){ const ch=_dr(id,cfg,opt); try{ if(ch&&ch.config&&ch.config.type!=='pie'&&ch.config.type!=='doughnut'){ const o=ch.options; const ax=o.indexAxis==='y'?'y':'x'; o.interaction=Object.assign({},o.interaction||{},{mode:'index',intersect:false,axis:ax}); if(o.plugins&&o.plugins.tooltip){ o.plugins.tooltip.mode='index'; o.plugins.tooltip.axis=ax; o.plugins.tooltip.intersect=false; } ch.update('none'); } }catch(e){} return ch; }; }
+
+/* Ctrl+K: busca rápida com seleção */
+function abrirBuscaRapida(){
+  if(!STATE) return; ccSync();
+  const fo=FOPTS||{}; const itens=[];
+  ['cat','sub','plano','ref','forma','conta','cartao'].forEach(k=>{ const d=FILTER_DEFS.find(x=>x.k===k); (fo[k]||[]).forEach(([v,n])=>{ if(!v||v===NI||/^\(/.test(v)) return; itens.push({tipo:'f',k,l:d.l,v,n}); }); });
+  const descs=new Map(); STATE.lanc.forEach(o=>{ const k=o.nome; if(k&&!/^\(/.test(k)) descs.set(k,(descs.get(k)||0)+1); });
+  [...descs].forEach(([v,n])=>itens.push({tipo:'q',l:'Descrição',v,n}));
+  (typeof AREAS!=='undefined'?[]:[]).length;
+  TABS.filter(t=>t.l&&!(t.hide&&t.hide())).forEach(t=>itens.push({tipo:'t',l:'Ir para',v:t.l,id:t.id,ic:t.ic||''}));
+  modal(`<div data-livre><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><h3 style="margin:0">🔎 Busca rápida</h3><span class="spacer" style="flex:1"></span><button class="btn small" data-close>✕</button></div><input id="bkQ" type="search" placeholder="Digite: combustível, mercado, Visa, Pix, nome da conta…" autocomplete="off" style="width:100%;font-size:15px;padding:10px 12px"><div id="bkL" class="bk-l"></div><div class="note" style="margin-top:6px">↑ ↓ para escolher · Enter aplica · Esc fecha. Escolher uma categoria, cartão ou forma aplica como filtro; uma descrição vira busca de texto.</div></div>`);
+  let sel=0, vis=[];
+  const draw_=()=>{ const q=norm($('#bkQ').value.trim());
+    const pont=x=>{ const t=norm(x.v); if(!q) return x.tipo==='f'?1:x.tipo==='t'?0:-1; if(t.startsWith(q)) return 3; if(t.includes(q)) return 2; return -9; };
+    vis=itens.map(x=>({x,s:pont(x)})).filter(a=>a.s>-9&&(q||a.x.tipo!=='q')).sort((a,b)=>b.s-a.s||(b.x.tipo==='f')-(a.x.tipo==='f')||(b.x.n||0)-(a.x.n||0)).slice(0,40).map(a=>a.x);
+    if(q) vis.unshift({tipo:'q',l:'Buscar texto',v:$('#bkQ').value.trim(),txt:1});
+    sel=Math.min(sel,Math.max(0,vis.length-1));
+    $('#bkL').innerHTML=vis.length?vis.map((x,i)=>`<div class="bk-i${i===sel?' on':''}" data-i="${i}"><span class="bk-t">${esc(x.tipo==='t'?(x.ic+' '+x.l):x.l)}</span><span class="bk-v">${esc(x.txt?'“'+x.v+'” em tudo':x.v)}</span>${x.n?`<span class="bk-n">${fmtInt.format(x.n)}</span>`:''}</div>`).join(''):'<div class="note" style="padding:10px">Nada encontrado.</div>';
+    $$('#bkL .bk-i').forEach(el=>{ el.onclick=()=>{ sel=+el.dataset.i; aplicar(); }; el.onmousemove=()=>{ if(sel!==+el.dataset.i){ sel=+el.dataset.i; $$('#bkL .bk-i').forEach(e=>e.classList.toggle('on',+e.dataset.i===sel)); } }; });
+    const on=$('#bkL .bk-i.on'); if(on) on.scrollIntoView({block:'nearest'}); };
+  const aplicar=()=>{ const x=vis[sel]; if(!x) return; closeModal();
+    if(x.tipo==='t'){ setTab(x.id); return; }
+    const tab=TABS.find(t=>t.id===TAB); if(!tab||tab.noF) setTab('lancamentos');
+    if(x.tipo==='f'){ F.sel[x.k]=new Set([x.v]); } else { F.q=x.v; }
+    renderFilterBar(); renderView(); toast(x.tipo==='f'?`Filtro: ${x.l} = ${x.v}`:`Busca: “${x.v}”`); };
+  const inp=$('#bkQ'); inp.oninput=()=>{ sel=0; draw_(); };
+  inp.onkeydown=e=>{ if(e.key==='ArrowDown'){ e.preventDefault(); sel=Math.min(vis.length-1,sel+1); draw_(); } else if(e.key==='ArrowUp'){ e.preventDefault(); sel=Math.max(0,sel-1); draw_(); } else if(e.key==='Enter'){ e.preventDefault(); aplicar(); } };
+  draw_(); setTimeout(()=>inp.focus(),30);
+}
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key==='k'||e.key==='K')){ if(typeof LOCK!=='undefined'&&LOCK.on) return; if(document.getElementById('app')&&document.getElementById('app').classList.contains('hidden')) return; e.preventDefault(); abrirBuscaRapida(); } });
 </script>
 </body>
 </html>
