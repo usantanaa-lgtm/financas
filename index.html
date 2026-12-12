@@ -5612,7 +5612,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.8.1';
+const APP_VER='1.8.2';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6639,7 +6639,7 @@ function conferirExtrato(c, ext){
   res.forEach(r=>{ if(r.st) return; const x=pegar(r,x=>!x.pago&&Math.abs(x.v-r.l.valor)<0.005&&dd(x.d,r.l.iso)<=12); if(x){ x.usado=true; r.st='aberto'; r.it=x; r.marcar=x.k==='lanc'; } });
   // 3) lançado em outra conta (ou sem conta)
   const kc=nkey(c.nome); const usadosOutra=new Set();
-  res.forEach(r=>{ if(r.st) return; const o=live('lanc').filter(l=>!usadosOutra.has(l.id)&&nkey(l.conta||'')!==kc&&+l.valor&&Math.abs((l.t==='R'?1:-1)*(+l.valor)-r.l.valor)<0.005&&dd(((PAGO_SET.has(norm(l.status))?(l.dataPag||l.data):l.data)||'').slice(0,10)||'1900-01-01',r.l.iso)<=5)
+  res.forEach(r=>{ if(r.st||c.geral) return; const o=live('lanc').filter(l=>!usadosOutra.has(l.id)&&nkey(l.conta||'')!==kc&&+l.valor&&Math.abs((l.t==='R'?1:-1)*(+l.valor)-r.l.valor)<0.005&&dd(((PAGO_SET.has(norm(l.status))?(l.dataPag||l.data):l.data)||'').slice(0,10)||'1900-01-01',r.l.iso)<=5)
       .sort((a,b)=>parecido(r.l.desc,b.desc||b.plano)-parecido(r.l.desc,a.desc||a.plano))[0];
     if(o){ usadosOutra.add(o.id); r.out=o; if(!String(o.conta||'').trim()){ r.st='semconta'; } else { r.st='outra'; r.marcar=true; } } });
   // 4) mesmo lançamento com valor diferente (nome parecido e data próxima)
@@ -6647,7 +6647,7 @@ function conferirExtrato(c, ext){
     if(x){ x.x.usado=true; r.st='dif'; r.it=x.x; } else { r.st='novo'; r.marcar=true; } });
   const so=pagosPer.filter(x=>!x.usado);
   const totE=sum(L,l=>l.valor), totA=sum(pagosPer,x=>x.v);
-  let saldoApp=null; if(ext.saldo!=null&&ext.saldoData) saldoApp=saldoContaAntes(c,ad(isoLocal(ext.saldoData),1));
+  let saldoApp=null; if(ext.saldo!=null&&ext.saldoData){ const lim=ad(isoLocal(ext.saldoData),1); if(c.geral){ if(+lim.slice(0,4)===STATE.ano||lim===(STATE.ano+1)+'-01-01') saldoApp=Math.round((saldoAtual()-sum(app.filter(x=>x.pago&&x.d>=lim&&+x.d.slice(0,4)===STATE.ano),x=>x.v))*100)/100; } else saldoApp=saldoContaAntes(c,lim); }
   return {res, so, ini, fim, totE, totA, saldo:ext.saldo, saldoData:ext.saldoData, saldoApp, texto:ext.texto||null, pdf:ext.pdf, arq:ext.arq};
 }
 const XC_ST={semconta:['✓ lançado (sem conta)','var(--good)'],ok:['✓ lançado','var(--good)'],aberto:['⏳ lançado, sem baixa','var(--warn)'],outra:['⇄ em outra conta','var(--accent)'],dif:['≠ valor diferente','var(--crit)'],novo:['✚ falta lançar','var(--warn)']};
@@ -6661,7 +6661,8 @@ function xcResultado(r){ const [t,cor]=XC_ST[r.st]; let n='';
   return `<b style="color:${cor}">${t}</b>${n?`<br><span class="note">${n}</span>`:''}`; }
 function xcHTML(){
   const contas=live('contas').filter(c=>c.ativa!==false); if(!contas.length) return '';
-  if(!XC.conta||!contas.some(c=>c.id===XC.conta)) XC.conta=XT.conta&&contas.some(c=>c.id===XT.conta)?XT.conta:contas[0].id;
+  if(!XC.conta||(XC.conta!=='__geral'&&!contas.some(c=>c.id===XC.conta))) XC.conta='__geral';
+  const geral=XC.conta==='__geral';
   const C=XC.res;
   let corpo='';
   if(C){ const n=k=>C.res.filter(r=>r.st===k).length; const mar=C.res.filter(r=>r.marcar&&['novo','aberto','outra'].includes(r.st)).length;
@@ -6670,8 +6671,8 @@ function xcHTML(){
     corpo=`<div class="kpis">
       ${kpi('Período do extrato',fmtDateS(parseISO(C.ini))+' a '+fmtDateS(parseISO(C.fim)),C.res.length+' movimento(s) lidos'+(C.arq?' · '+esc(C.arq):''),'blue')}
       ${kpi('Movimento no banco',brl(C.totE),'entradas − saídas do extrato','blue')}
-      ${kpi('Movimento no app',brl(C.totA),'pagos nesta conta no mesmo período','green')}
-      ${C.saldo!=null?kpi('Saldo do banco × app',difSaldo!=null&&Math.abs(difSaldo)<0.01?'✓ Igual':brl(difSaldo),`Banco ${brl(C.saldo)} · app ${brl(C.saldoApp)} em ${fmtDateS(C.saldoData)}`,difSaldo!=null&&Math.abs(difSaldo)<0.01?'green':'red'):''}
+      ${kpi('Movimento no app',brl(C.totA),geral?'todos os pagos no app no mesmo período':'pagos nesta conta no mesmo período','green')}
+      ${C.saldo!=null&&C.saldoApp!=null?kpi(geral?'Saldo do banco × saldo geral':'Saldo do banco × app',difSaldo!=null&&Math.abs(difSaldo)<0.01?'✓ Igual':brl(difSaldo),`Banco ${brl(C.saldo)} · app ${brl(C.saldoApp)} em ${fmtDateS(C.saldoData)}${geral?' · só bate se todo o dinheiro estiver neste banco':''}`,difSaldo!=null&&Math.abs(difSaldo)<0.01?'green':'red'):''}
       ${kpi('Resultado',`${n('ok')+n('semconta')} ✓ · ${n('novo')} ✚ · ${n('aberto')+n('outra')+n('dif')} ⚠`,'✓ lançado · ✚ falta lançar · ⚠ sem baixa, outra conta ou valor diferente','amber')}
     </div>
     <div class="cx-flt"><div class="seg" id="xcF">${[['todos','Todos',C.res.length],['pend','Pendências',C.res.length-n('ok')-n('semconta')],['novo','Falta lançar',n('novo')],['aberto','Sem baixa',n('aberto')],['outra','Outra conta',n('outra')],['dif','Valor diferente',n('dif')],['ok','Lançados',n('ok')+n('semconta')]].filter(x=>x[0]==='todos'||x[2]).map(x=>`<button data-xcf="${x[0]}" aria-pressed="${XC.filtro===x[0]}">${x[1]} <span class="lc-n">${x[2]}</span></button>`).join('')}</div>
@@ -6679,16 +6680,16 @@ function xcHTML(){
       <span class="spacer" style="flex:1"></span>${mar?`<button class="btn primary" id="xcAplicar">Aplicar os ${mar} marcados</button>`:''}<button class="btn small" id="xcLimpa">Limpar conferência</button></div>
     ${C.pdf?`<div class="note" style="margin:4px 0 8px">PDF lido pelo texto: confira se os sinais (entrada/saída) estão certos. OFX ou Excel do banco dão um resultado mais exato.${C.texto?` <details style="display:inline"><summary style="display:inline;cursor:pointer;color:var(--accent)">ver o texto lido</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}</div>`:''}
     <div class="twrap cx-rs" style="max-height:520px"><table id="tXc"></table></div>
-    ${C.so.length?`<h4 style="margin:14px 0 6px">No app, mas não está no extrato (${C.so.length} · ${brl(sum(C.so,x=>x.v))})</h4><p class="note" style="margin:0 0 6px">Pagos nesta conta no app, dentro do período do extrato, sem movimento igual no banco. Pode ser data de baixa errada, valor diferente ou lançamento na conta errada.</p><div class="twrap short"><table id="tXcSo"></table></div>`:''}`;
+    ${C.so.length?`<h4 style="margin:14px 0 6px">No app, mas não está no extrato (${C.so.length} · ${brl(sum(C.so,x=>x.v))})</h4><p class="note" style="margin:0 0 6px">${geral?'Pagos no app, dentro do período do extrato, sem movimento igual neste banco. Pode ser algo pago por outro banco ou em dinheiro, data de baixa errada ou valor diferente.':'Pagos nesta conta no app, dentro do período do extrato, sem movimento igual no banco. Pode ser data de baixa errada, valor diferente ou lançamento na conta errada.'}</p><div class="twrap short"><table id="tXcSo"></table></div>`:''}`;
   }
-  return `<div class="card c12" id="xcBox"><h3>🧾 Conferir com o extrato do banco</h3><div class="sub">Escolha a conta e o extrato baixado do banco (OFX, Excel, CSV ou PDF — pode ser o ano inteiro). O app compara cada movimento com o que está lançado nesta conta e mostra o que falta lançar ou dar baixa.</div>
-    <div class="fbtns"><select id="xcConta">${contas.map(c=>`<option value="${c.id}" ${c.id===XC.conta?'selected':''}>${esc(c.nome)}</option>`).join('')}</select><label class="btn"><input type="file" id="xcArq" accept=".ofx,.qfx,.xlsx,.xls,.csv,.txt,.pdf,application/pdf" hidden>📄 Escolher extrato</label></div>
+  return `<div class="card c12" id="xcBox"><h3>🧾 Conferir com o extrato do banco</h3><div class="sub">Escolha a conta e o extrato baixado do banco (OFX, Excel, CSV ou PDF — pode ser o ano inteiro). ${geral?'O app compara cada movimento do banco com <b>todos os seus lançamentos</b> (entradas, saídas e faturas pagas), com ou sem conta, e mostra o que falta lançar ou dar baixa.':'O app compara cada movimento só com o que está lançado <b>nesta conta</b> e mostra o que falta lançar, dar baixa ou está em outra conta.'}</div>
+    <div class="fbtns"><select id="xcConta"><option value="__geral" ${geral?'selected':''}>📋 Lançamentos gerais (todas as contas)</option><optgroup label="Só os lançamentos de uma conta">${contas.map(c=>`<option value="${c.id}" ${c.id===XC.conta?'selected':''}>${esc(c.nome)}</option>`).join('')}</optgroup></select><label class="btn"><input type="file" id="xcArq" accept=".ofx,.qfx,.xlsx,.xls,.csv,.txt,.pdf,application/pdf" hidden>📄 Escolher extrato</label></div>
     ${corpo}</div>`;
 }
 function xcLigar(box){
-  const C=XC.res; const c=live('contas').find(x=>x.id===XC.conta);
+  const C=XC.res; const c=xcConta();
   box.querySelector('#xcConta').onchange=e=>{ XC.conta=e.target.value; XC.res=null; renderView(); };
-  box.querySelector('#xcArq').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ toast('Lendo o extrato…'); const ext=await lerExtratoArquivo(f); ext.arq=f.name; const cc=live('contas').find(x=>x.id===XC.conta); XC.res=conferirExtrato(cc,ext); XC.ext=ext; XC.filtro=XC.res&&XC.res.res.some(r=>r.st!=='ok'&&r.st!=='semconta')?'pend':'todos'; XC.mes=''; if(!XC.res) toast('Nenhum movimento encontrado no arquivo'); renderView(); setTimeout(()=>{ const b=document.getElementById('xcBox'); if(b) b.scrollIntoView({behavior:'smooth',block:'start'}); },60); }catch(err){ console.error(err); toast('Não consegui ler o extrato: '+err.message); } };
+  box.querySelector('#xcArq').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ toast('Lendo o extrato…'); const ext=await lerExtratoArquivo(f); ext.arq=f.name; const cc=xcConta(); XC.res=conferirExtrato(cc,ext); XC.ext=ext; XC.filtro=XC.res&&XC.res.res.some(r=>r.st!=='ok'&&r.st!=='semconta')?'pend':'todos'; XC.mes=''; if(!XC.res) toast('Nenhum movimento encontrado no arquivo'); renderView(); setTimeout(()=>{ const b=document.getElementById('xcBox'); if(b) b.scrollIntoView({behavior:'smooth',block:'start'}); },60); }catch(err){ console.error(err); toast('Não consegui ler o extrato: '+err.message); } };
   if(!C) return;
   box.querySelectorAll('[data-xcf]').forEach(b=>b.onclick=()=>{ XC.filtro=b.dataset.xcf; renderView(); });
   if(box.querySelector('#xcMes')) box.querySelector('#xcMes').onchange=e=>{ XC.mes=e.target.value; renderView(); };
@@ -6704,18 +6705,30 @@ function xcLigar(box){
     const sel=C.res.filter(r=>r.marcar&&['novo','aberto','outra'].includes(r.st)&&!(r.st==='aberto'&&r.it.k!=='lanc'));
     if(!sel.length){ toast('Nada marcado'); return; }
     const nN=sel.filter(r=>r.st==='novo').length, nA=sel.filter(r=>r.st==='aberto').length, nO=sel.filter(r=>r.st==='outra').length;
-    if(!confirm(`Aplicar na conta ${c.nome}?\n\n${nN?`• Lançar ${nN} movimento(s) novo(s) como pagos\n`:''}${nA?`• Dar baixa em ${nA} lançamento(s) com a data do banco\n`:''}${nO?`• Trazer ${nO} lançamento(s) de outra conta para esta\n`:''}`)) return;
+    if(!confirm(`Aplicar ${c.geral?'nos lançamentos gerais':'na conta '+c.nome}?\n\n${nN?`• Lançar ${nN} movimento(s) novo(s) como pagos\n`:''}${nA?`• Dar baixa em ${nA} lançamento(s) com a data do banco\n`:''}${nO?`• Trazer ${nO} lançamento(s) de outra conta para esta\n`:''}`)) return;
     sel.forEach(r=>{
-      if(r.st==='novo'){ put('lanc',{t:r.l.valor<0?'D':'R', data:r.l.iso, desc:r.l.desc, valor:Math.abs(r.l.valor), cat:'', sub:'', obs:'importado do extrato do banco', plano:'', ref:'', status:'PAGO', conta:c.nome, dataPag:r.l.iso, forma:'', tipo:''}); }
+      if(r.st==='novo'){ put('lanc',{t:r.l.valor<0?'D':'R', data:r.l.iso, desc:r.l.desc, valor:Math.abs(r.l.valor), cat:'', sub:'', obs:'importado do extrato do banco', plano:'', ref:'', status:'PAGO', conta:c.geral?'':c.nome, dataPag:r.l.iso, forma:'', tipo:''}); }
       else if(r.st==='aberto'){ const o=byId('lanc',r.it.id); if(o) put('lanc',Object.assign({},o,{status:'PAGO',dataPag:r.l.iso})); }
       else if(r.st==='outra'){ const o=byId('lanc',r.out.id); if(o){ const x=Object.assign({},o,{conta:c.nome}); if(!PAGO_SET.has(norm(o.status))){ x.status='PAGO'; x.dataPag=r.l.iso; } put('lanc',x); } }
     });
     await commit(`${sel.length} ajuste(s) aplicado(s) ✓`);
-    const cc=live('contas').find(x=>x.id===XC.conta); XC.res=conferirExtrato(cc,XC.ext); renderView();
+    const cc=xcConta(); XC.res=conferirExtrato(cc,XC.ext); renderView();
   };
 }
 { const _rcx=renderContas; renderContas=function(v,rows){ _rcx(v,rows); try{ if(semContas()) return; const h=xcHTML(); if(!h) return; const g=document.createElement('div'); g.className='grid'; g.innerHTML=h; v.appendChild(g); xcLigar(g); }catch(e){ console.error(e); } };
   const t=TABS.find(t=>t.id==='contas'); if(t) t.render=renderContas; }
+
+/* v1.8.2: conferência com os lançamentos gerais (sem separar por conta) */
+var XC_GERAL={id:'__geral',nome:'__geral',geral:true};
+function xcConta(){ return XC.conta==='__geral'?XC_GERAL:(live('contas').find(x=>x.id===XC.conta)||XC_GERAL); }
+{ const _ei=extratoItens; extratoItens=function(c){ if(!(c&&c.geral)) return _ei(c); const out=[];
+  live('lanc').forEach(l=>{ if(!(+l.valor)||l.transf) return; const pago=PAGO_SET.has(norm(l.status)); const d=((pago?(l.dataPag||l.data):l.data)||'').slice(0,10); if(!d) return;
+    out.push({d, pago, v:(l.t==='R'?1:-1)*(+l.valor), nome:l.desc||l.plano||'(sem descrição)', cat:l.cat||l.plano||'', forma:l.forma||'', k:'lanc', id:l.id, t:l.t}); });
+  live('faturas').forEach(f=>{ if(f.pagoCom) return; const cc=cartaoById(f.cartao); if(!cc) return; const pago=f.status==='PAGO';
+    const v=pago&&f.valorPago!=null?+f.valorPago:totalFatura(f.cartao,f.ym)-dividaTransferida(f.cartao,f.ym); if(!(Math.abs(v)>0.004)) return;
+    const d=((pago&&f.dataPag)||f.venc||(f.ym+'-'+String(Math.min(28,+cc.venc||10)).padStart(2,'0'))).slice(0,10);
+    out.push({d, pago, v:-v, nome:'Fatura '+cc.nome, cat:'Cartão de crédito', forma:'', k:'fatura', cartao:f.cartao, ym:f.ym, t:'D'}); });
+  return out; }; }
 </script>
 </body>
 </html>
