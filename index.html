@@ -958,6 +958,15 @@ table.cw-drag{user-select:none;cursor:col-resize}
 .auto-fill{box-shadow:0 0 0 2px var(--accent) inset;transition:box-shadow .3s}
 table.mini{width:100%;border-collapse:collapse}
 table.mini td{padding:4px 8px;border-bottom:1px solid var(--grid);font-size:12.5px}
+
+/* v1.8.5 conferência manual da fatura */
+.ft-conf{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;font-size:12.5px}
+.ft-conf-bar{width:140px;height:8px;border-radius:99px;background:var(--grid);overflow:hidden;flex:none}
+.ft-conf-bar span{display:block;height:100%;background:#1a9a4b;border-radius:99px}
+#tFt input.ft-ok{width:17px;height:17px;margin:0;accent-color:#1a9a4b;cursor:pointer}
+#tFt tr.ft-okrow td{background:rgba(26,154,75,.13)!important}
+
+#tFt thead th:first-child,#tFt tbody td:first-child{width:42px;text-align:center}
 </style>
 <script src="config.js"></script>
 </head>
@@ -5638,7 +5647,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.8.4';
+const APP_VER='1.8.5';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6421,7 +6430,7 @@ function ftSetPref(k,v){ try{ localStorage.setItem('fin-ft-'+k,v); }catch(e){} }
 function ftComprasHead(){
   const fech=ftPref('fechado','0')==='1';
   return `<div class="cx-bh"><button class="cx-tog" id="ftTog" aria-expanded="${!fech}" title="Recolher ou abrir a lista">${fech?'▸':'▾'}</button><h3 style="margin:0">Compras da fatura</h3><span class="note" id="ftCnt"></span><span class="spacer"></span><button class="btn small" id="ftAlt" title="Mostrar a lista inteira, sem rolagem">${ftPref('cheio','0')==='1'?'↕ Altura fixa':'↕ Mostrar tudo'}</button></div>
-  <div id="ftBody" ${fech?'hidden':''}><div class="cx-flt"><input id="ftQ" type="search" placeholder="🔎 Buscar lançamento ou categoria" value="${esc(FTF.q)}"><div class="msel" id="ftPes"></div><div class="msel" id="ftCat"></div><select id="ftPar"><option value="">Todas as parcelas</option><option value="v">Só à vista</option><option value="p">Só parceladas</option></select><button class="btn small" id="ftLimpaF">Limpar filtros</button></div>
+  <div id="ftBody" ${fech?'hidden':''}><div class="cx-flt"><input id="ftQ" type="search" placeholder="🔎 Buscar lançamento ou categoria" value="${esc(FTF.q)}"><div class="msel" id="ftPes"></div><div class="msel" id="ftCat"></div><select id="ftPar"><option value="">Todas as parcelas</option><option value="v">Só à vista</option><option value="p">Só parceladas</option></select><select id="ftOk"><option value="">Conferidos e não conferidos</option><option value="n">Só não conferidos</option><option value="s">Só conferidos</option></select><button class="btn small" id="ftLimpaF">Limpar filtros</button></div><div class="ft-conf" id="ftConf"></div>
   <div class="twrap cx-rs${ftPref('cheio','0')==='1'?' cheio':''}" id="ftWrap" style="${ftPref('cheio','0')==='1'?'':'height:'+ftPref('alt','420')+'px'}"><table id="tFt"></table></div><div class="note cx-dica">Arraste o canto inferior direito da lista para aumentar ou diminuir.</div></div>`;
 }
 function ftComprasTabela(){
@@ -6436,11 +6445,13 @@ function ftComprasTabela(){
   if(sc) msel(sc,optsCat,FTF.cat,'categorias','Todas as categorias',()=>ftComprasTabela());
   if(sr) sr.value=FTF.par;
   const q=norm(FTF.q);
-  const rows=itens.filter(p=>(!q||norm([p.desc,p.sub,p.cat,p.ref,p.by].join(' ')).includes(q)) && (!FTF.pes.size||FTF.pes.has(nkey(p.by||'')||'_sem')) && (!FTF.cat.size||FTF.cat.has(ckey(p))) && (!FTF.par||(FTF.par==='v'?p.pn==='à vista':p.pn!=='à vista')));
+  const rows=itens.filter(p=>(!q||norm([p.desc,p.sub,p.cat,p.ref,p.by].join(' ')).includes(q)) && (!FTF.pes.size||FTF.pes.has(nkey(p.by||'')||'_sem')) && (!FTF.cat.size||FTF.cat.has(ckey(p))) && (!FTF.par||(FTF.par==='v'?p.pn==='à vista':p.pn!=='à vista')) && (!FTF.ok||(FTF.ok==='s')===ftOkSet().has(ftOkKey(p))));
+  ftConfBarra(itens);
   const filt=rows.length!==itens.length, totR=sum(rows,p=>p.vm);
   const cnt=$('#ftCnt'); if(cnt) cnt.textContent=filt?`${rows.length} de ${itens.length} · ${brl(totR)} de ${brl(FT.tot)}`:`${itens.length} item(ns) · ${brl(FT.tot)}`;
   const lf=$('#ftLimpaF'); if(lf) lf.hidden=!filt;
-  table('tFt',[{h:'Data',v:p=>parseISO(p.data),f:v=>v?fmtDateS(v):''},{h:'Lançamento',v:p=>p.desc,html:p=>`<b>${esc(p.desc||'—')}</b>${p.by?`<br><span class="note">${esc(p.by)}</span>`:''}`},{h:'Categoria',v:p=>p.sub||p.cat||p.ref},{h:'Parcela',v:p=>p.pn},{h:'Valor',v:p=>p.vm,num:1,f:brl}],rows,{onClick:p=>editarCompra(p.id),empty:filt?'Nenhuma compra com esses filtros.':'Nenhuma compra nesta fatura.',foot:(col,i)=>i===0?(filt?'Total filtrado':'Total'):col.h==='Valor'?brl(filt?totR:FT.tot):''});
+  table('tFt',[{h:'✓',v:p=>ftOkSet().has(ftOkKey(p))?1:0,html:p=>`<input type="checkbox" class="ft-ok" data-fok="${esc(ftOkKey(p))}" ${ftOkSet().has(ftOkKey(p))?'checked':''} title="Marcar como conferido na fatura do banco" aria-label="Conferido">`},{h:'Data',v:p=>parseISO(p.data),f:v=>v?fmtDateS(v):''},{h:'Lançamento',v:p=>p.desc,html:p=>`<b>${esc(p.desc||'—')}</b>${p.by?`<br><span class="note">${esc(p.by)}</span>`:''}`},{h:'Categoria',v:p=>p.sub||p.cat||p.ref},{h:'Parcela',v:p=>p.pn},{h:'Valor',v:p=>p.vm,num:1,f:brl}],rows,{onClick:p=>editarCompra(p.id),empty:filt?'Nenhuma compra com esses filtros.':'Nenhuma compra nesta fatura.',foot:(col,i)=>i===1?(filt?'Total filtrado':'Total'):col.h==='Valor'?brl(filt?totR:FT.tot):''});
+  ftOkPintar();
 }
 function ftComprasLigar(){
   const box=$('#ftBox'); if(!box||box.dataset.on) return; box.dataset.on='1';
@@ -6449,7 +6460,9 @@ function ftComprasLigar(){
   $('#ftAlt').onclick=()=>{ const w=$('#ftWrap'), ch=!w.classList.contains('cheio'); w.classList.toggle('cheio',ch); w.style.height=ch?'':ftPref('alt','420')+'px'; ftSetPref('cheio',ch?'1':'0'); $('#ftAlt').textContent=ch?'↕ Altura fixa':'↕ Mostrar tudo'; };
   let tq; $('#ftQ').oninput=e=>{ clearTimeout(tq); tq=setTimeout(()=>{ FTF.q=e.target.value; ftComprasTabela(); },150); };
   $('#ftPar').onchange=e=>{ FTF.par=e.target.value; ftComprasTabela(); };
-  $('#ftLimpaF').onclick=()=>{ FTF.q=''; FTF.pes.clear(); FTF.cat.clear(); FTF.par=''; $('#ftQ').value=''; ftComprasTabela(); };
+  $('#ftOk').value=FTF.ok||''; $('#ftOk').onchange=e=>{ FTF.ok=e.target.value; ftComprasTabela(); };
+  const tb=$('#tFt'); if(tb){ tb.addEventListener('click',e=>{ if(e.target.closest('[data-fok]')) e.stopPropagation(); },true); tb.addEventListener('change',e=>{ const cb=e.target.closest('[data-fok]'); if(!cb) return; const S=ftOkSet(); cb.checked?S.add(cb.dataset.fok):S.delete(cb.dataset.fok); ftOkGravar(S); ftOkPintar(); ftConfBarra(FT.itens||[]); if(FTF.ok) setTimeout(ftComprasTabela,250); }); }
+  $('#ftLimpaF').onclick=()=>{ FTF.q=''; FTF.pes.clear(); FTF.cat.clear(); FTF.par=''; FTF.ok=''; $('#ftOk').value=''; $('#ftQ').value=''; ftComprasTabela(); };
   const w=$('#ftWrap'); if(w&&window.ResizeObserver){ let t; new ResizeObserver(()=>{ if(w.classList.contains('cheio')||!w.offsetHeight) return; clearTimeout(t); t=setTimeout(()=>ftSetPref('alt',Math.max(160,Math.round(w.offsetHeight))),250); }).observe(w); }
 }
 { const _rf=renderFaturas; renderFaturas=function(v){ _rf(v); ftComprasLigar(); ftComprasTabela();
@@ -6861,6 +6874,20 @@ function ligarAutoPlano(root){ if(!root) return; const ci=root.querySelector('in
     if(tp&&!tp.value&&r.tipo){ const t=[...tp.options].find(o=>nkey(o.value)===nkey(r.tipo)); if(t){ tp.value=t.value; tp.dispatchEvent(new Event('change',{bubbles:true})); tp.classList.add('auto-fill'); setTimeout(()=>tp.classList.remove('auto-fill'),1200); } } };
   ci.addEventListener('change',fill); si.addEventListener('change',fill); si.addEventListener('blur',fill); }
 new MutationObserver(()=>{ document.querySelectorAll('input[name=sub]').forEach(si=>{ const f=si.closest('form,.frm,.modal,#view')||document; ligarAutoPlano(f); }); }).observe(document.body,{childList:true,subtree:true});
+
+/* ===== v1.8.5: marcar compras da fatura como conferidas (como pintar a linha no Excel) ===== */
+function ftOkChave(){ return 'fin-ftok-'+(FT.cartao||'')+'-'+(FT.ym||''); }
+function ftOkKey(p){ return String(p.id||'')+'|'+(p.pn||''); }
+function ftOkSet(){ if(FT._okK!==ftOkChave()){ FT._okK=ftOkChave(); try{ FT._ok=new Set(JSON.parse(localStorage.getItem(FT._okK)||'[]')); }catch(e){ FT._ok=new Set(); } } return FT._ok; }
+function ftOkGravar(S){ try{ S.size?localStorage.setItem(ftOkChave(),JSON.stringify([...S])):localStorage.removeItem(ftOkChave()); }catch(e){} }
+function ftOkPintar(){ document.querySelectorAll('#tFt [data-fok]').forEach(cb=>{ const tr=cb.closest('tr'); if(tr) tr.classList.toggle('ft-okrow',cb.checked); }); }
+function ftConfBarra(itens){ const el=document.getElementById('ftConf'); if(!el) return; const S=ftOkSet();
+  const ok=itens.filter(p=>S.has(ftOkKey(p))), vOk=sum(ok,p=>p.vm), tot=FT.tot!=null?FT.tot:sum(itens,p=>p.vm);
+  if(!ok.length){ el.innerHTML=`<span class="note">✓ Marque a caixinha de cada compra que você já achou na fatura do banco. A marcação fica guardada neste aparelho até você limpar.</span>`; return; }
+  const pc=itens.length?Math.round(ok.length/itens.length*100):0;
+  el.innerHTML=`<div class="ft-conf-bar"><span style="width:${pc}%"></span></div><span><b>${ok.length} de ${itens.length}</b> conferidos · ${brl(vOk)} conferido · falta conferir ${brl(tot-vOk)}</span><span class="spacer" style="flex:1"></span>${ok.length===itens.length?'<b style="color:var(--good,#1a7f37)">Tudo conferido ✓</b>':''}<button class="btn small" id="ftOkLimpa">Limpar marcações</button>`;
+  el.querySelector('#ftOkLimpa').onclick=()=>{ if(!confirm('Tirar todas as marcações de conferido desta fatura?')) return; const S2=ftOkSet(); S2.clear(); ftOkGravar(S2); ftComprasTabela(); toast('Marcações limpas'); };
+}
 </script>
 </body>
 </html>
