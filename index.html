@@ -2907,7 +2907,7 @@ function contasModel(){
   const rows=names.map(n=>({nome:n,cad:STATE.contas.find(c=>key(c.nome)===key(n))||null})).concat([{nome:SEM_CONTA,cad:null}]);
   rows.forEach(r=>{ const ini0=r.cad&&r.cad.inicio?parseISO(r.cad.inicio):null; const its=L.filter(o=>(r.nome===SEM_CONTA?!o.conta:key(o.conta)===key(r.nome))&&(!ini0||!o.data||o.data>=ini0)); r.its=its;
     const jaFoi=o=>o.pago && (!STATE.app || o.data<=TODAY); const P=its.filter(jaFoi), A=its.filter(o=>!jaFoi(o));
-    r.tipo=r.cad?r.cad.tipo:''; r.ativa=r.cad?r.cad.ativa!==false:true; r.ini=r.cad&&r.ativa?r.cad.ini:0;
+    r.tipo=r.cad?r.cad.tipo:''; r.ativa=r.cad?r.cad.ativa!==false:true; r.pend=its.filter(o=>!o.pago||o.data>=TODAY).length; r.hist=its.some(o=>o.pago&&o.data<TODAY); r.ini=r.cad&&(r.ativa||r.hist)?r.cad.ini:0;
     r.rec=sum(P.filter(o=>o.t==='R'&&!o.transf),o=>o.valor); r.desp=sum(P.filter(o=>o.t==='D'&&!o.transf),o=>o.valor);
     r.tr=sum(P.filter(o=>o.transf),o=>o.t==='R'?o.valor:-o.valor);
     r.atual=r.ini+r.rec-r.desp+r.tr; r.aRec=sum(A.filter(o=>o.t==='R'),o=>o.valor); r.aPag=sum(A.filter(o=>o.t==='D'),o=>o.valor); r.prev=r.atual+r.aRec-r.aPag;
@@ -2938,7 +2938,7 @@ function renderContas(v, rows){
       ${card('c6','Saldo atual por conta','Pago/recebido até agora',chartBox('chCtas','tall'))}
       ${card('c6','Saldo das contas ao fim de cada mês','6 contas com maior movimento',chartBox('chCtasM','tall'))}
     </div>`;
-  table('tCtas',[{h:'Conta',v:r=>r.nome,html:r=>`<b>${esc(r.nome)}</b>${r.tipo||!r.ativa?`<span class="sub2">${esc(r.tipo||'')}${r.ativa?'':`${r.tipo?' · ':''}<span class="st-warn">inativa, ainda com ${r.its.length} lançamento(s): mova em Cadastros → Renomear / juntar → Conta</span>`}</span>`:''}`},{h:'Saldo inicial',v:r=>r.ini,num:1,f:brl},{h:'Receitas pagas',v:r=>r.rec,num:1,f:brl},{h:'Despesas pagas',v:r=>r.desp,num:1,f:brl},{h:'Transferências',v:r=>r.tr,num:1,f:x=>x?brl(x):''},{h:'Saldo atual',v:r=>r.atual,num:1,html:r=>`<b class="${r.atual<0?'st-crit':''}">${brl(r.atual)}</b>`},{h:'A receber',v:r=>r.aRec,num:1,f:x=>x?brl(x):''},{h:'A pagar',v:r=>r.aPag,num:1,f:x=>x?brl(x):''},{h:'Saldo previsto',v:r=>r.prev,num:1,html:r=>`<span class="${r.prev<0?'st-crit':''}">${brl(r.prev)}</span>`},{h:'Último movimento',v:r=>r.ult,f:v=>fmtDateS(v)},{h:'Lançamentos',v:r=>r.its.length,num:1}],R,{sort:5,onClick:r=>showList('Conta: '+r.nome,r.its),foot:(c,i)=>i===0?'Total':['ini','rec','desp','tr','atual','aRec','aPag','prev'][i-1]?brl(sum(R,r=>r[['ini','rec','desp','tr','atual','aRec','aPag','prev'][i-1]])):''});
+  table('tCtas',[{h:'Conta',v:r=>r.nome,html:r=>`<b>${esc(r.nome)}</b>${r.tipo||!r.ativa?`<span class="sub2">${esc(r.tipo||'')}${r.ativa?'':`${r.tipo?' · ':''}${r.pend?`<span class="st-warn">inativa, com ${r.pend} lançamento(s) a vencer: troque a conta deles</span>`:'inativa · histórico'}`}</span>`:''}`},{h:'Saldo inicial',v:r=>r.ini,num:1,f:brl},{h:'Receitas pagas',v:r=>r.rec,num:1,f:brl},{h:'Despesas pagas',v:r=>r.desp,num:1,f:brl},{h:'Transferências',v:r=>r.tr,num:1,f:x=>x?brl(x):''},{h:'Saldo atual',v:r=>r.atual,num:1,html:r=>`<b class="${r.atual<0?'st-crit':''}">${brl(r.atual)}</b>`},{h:'A receber',v:r=>r.aRec,num:1,f:x=>x?brl(x):''},{h:'A pagar',v:r=>r.aPag,num:1,f:x=>x?brl(x):''},{h:'Saldo previsto',v:r=>r.prev,num:1,html:r=>`<span class="${r.prev<0?'st-crit':''}">${brl(r.prev)}</span>`},{h:'Último movimento',v:r=>r.ult,f:v=>fmtDateS(v)},{h:'Lançamentos',v:r=>r.its.length,num:1}],R,{sort:5,onClick:r=>showList('Conta: '+r.nome,r.its),foot:(c,i)=>i===0?'Total':['ini','rec','desp','tr','atual','aRec','aPag','prev'][i-1]?brl(sum(R,r=>r[['ini','rec','desp','tr','atual','aRec','aPag','prev'][i-1]])):''});
   const S=R.slice().sort((a,b)=>b.atual-a.atual);
   hbar('chCtas',S.map(r=>r.nome),S.map(r=>r.atual),S.map(r=>r.atual<0?series(8):series(1)),moneyFmt,{onClick:i=>showList('Conta: '+S[i].nome,S[i].its)});
   const top=R.filter(r=>r.its.length).sort((a,b)=>b.its.length-a.its.length).slice(0,6); const lim=mesesFechados()+1;
@@ -5669,7 +5669,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.9.3';
+const APP_VER='1.9.4';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
