@@ -1001,6 +1001,9 @@ table.mini td{padding:4px 8px;border-bottom:1px solid var(--grid);font-size:12.5
 #modalRoot table:has(.sg-v) td:nth-child(4){width:190px}
 #modalRoot table:has(.sg-v) td:nth-child(5){width:150px}
 @media (max-width:760px){ #modalRoot table:has(.sg-v) td:nth-child(4){display:none} #modalRoot table:has(.sg-v) td:nth-child(3){width:130px} #modalRoot table:has(.sg-v) td:nth-child(5){width:100px} }
+
+.pl-bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+label.mini:has([data-plcampo]){display:inline-flex;align-items:center;gap:6px;margin:0}
 </style>
 <script src="config.js"></script>
 </head>
@@ -5595,14 +5598,14 @@ function plRealizado(ano){ const m={R:new Map(),D:new Map()}; realPorCat(ano).fo
   return (g,nome)=>(m[g==='R'?'R':'D'].get(nkey(nome))||Array(12).fill(0)).slice(); }
 function plAcompanhar(P, rf){
   const hoje=new Date(); const ate = +PL.ano<hoje.getFullYear()?12:hoje.getMonth()+1; rf=rf||plRealizado(PL.ano);
-  const L=P.filter(p=>p.g!=='G').map(p=>{ const r=rf(p.g,p.nome); const pAte=sum(p.meses.slice(0,ate),x=>+x||0), rAte=sum(r.slice(0,ate),x=>x), pm=+p.meses[ate-1]||0, rm=r[ate-1];
+  const L=P.filter(p=>p.g!=='G').map(p=>{ const r=rf(p.g,p.nome,p.campo); const pAte=sum(p.meses.slice(0,ate),x=>+x||0), rAte=sum(r.slice(0,ate),x=>x), pm=+p.meses[ate-1]||0, rm=r[ate-1];
     return {p, pAte, rAte, pm, rm, d:rAte-pAte, ratio:pAte?rAte/pAte:null, mRatio:pm?rm/pm:null}; }).filter(x=>x.pAte||x.rAte);
   const st=(x,g)=>{ if(x==null) return ''; if(g==='R') return x>=0.98?'<span class="st-good">✓ ok</span>':'<span class="st-warn">abaixo</span>'; return x>1.005?'<span class="pill"><span class="dot" style="background:var(--crit)"></span>✕ Passou '+pct(x-1,0)+'</span>':x>=0.9?'<span class="pill"><span class="dot" style="background:var(--warn)"></span>! No limite</span>':'<span class="pill"><span class="dot" style="background:var(--good)"></span>✓ Dentro</span>'; };
   table('tPlA',[{h:'Linha',v:x=>x.p.nome,html:x=>`${PL_G[x.p.g][0]} ${esc(x.p.nome)}`},{h:'Planejado em '+MESES_C[ate-1],v:x=>x.pm,num:1,f:brl},{h:'Realizado em '+MESES_C[ate-1],v:x=>x.rm,num:1,f:brl},{h:'Situação no mês',v:x=>x.mRatio??-1,html:x=>st(x.mRatio,x.p.g)},{h:'Planejado até '+MESES_C[ate-1],v:x=>x.pAte,num:1,f:brl},{h:'Realizado até '+MESES_C[ate-1],v:x=>x.rAte,num:1,f:brl},{h:'Diferença',v:x=>x.d,num:1,html:x=>`<span class="${x.p.g!=='R'&&x.d>0.5?'st-crit':''}">${brl(x.d)}</span>`},{h:'No acumulado',v:x=>x.ratio??-1,html:x=>st(x.ratio,x.p.g)}],L,{sort:7,dir:-1,empty:'Nada para comparar ainda.'});
 }
 /* resumo para o Início: categorias acima do planejado no mês */
 function plAlertas(){ const hoje=new Date(); const ano=hoje.getFullYear(); const P=plLive(ano).filter(p=>p.g==='D'||p.g==='L'); if(!P.length) return null; const m=hoje.getMonth(); const rf=plRealizado(ano);
-  const acima=P.map(p=>({n:p.nome, pl:+p.meses[m]||0, r:rf(p.g,p.nome)[m]})).filter(x=>x.pl>0&&x.r>x.pl); return {acima, total:P.length}; }
+  const acima=P.map(p=>({n:p.nome, pl:+p.meses[m]||0, r:rf(p.g,p.nome,p.campo)[m]})).filter(x=>x.pl>0&&x.r>x.pl); return {acima, total:P.length}; }
 
 TABS.splice(TABS.findIndex(t=>t.id==='orcamento'),0,{id:'planejar',g:'gastos',ic:'🗓️',l:'Planejamento anual',d:'Montar o orçamento do ano a dois: receitas, despesas por categoria, lazer e quanto guardar — e acompanhar.',render:renderPlanejar,noF:1});
 
@@ -5689,7 +5692,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.0';
+const APP_VER='2.0.1';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -5998,7 +6001,7 @@ function renderInicio(v, rows){
     return `<div class="hm-li" data-hmo="${STATE.lanc.indexOf(o)}"><div class="hm-dt ${h?'hoje':''}">${h?'hoje':esc(dsem(o.data))}<b>${o.data.getDate()}</b></div><div class="t"><b>${esc(o.nome)}</b><span>${esc(sub||(o.t==='R'?'A receber':'A pagar'))}</span></div><div class="val ${o.t==='R'?'st-good':''}">${o.t==='R'?'+ ':''}${brl(o.valor)}</div></div>`; };
   // plano do mês: planejamento anual; se não houver, os limites das subcategorias
   let plano=[], planoFonte='';
-  try{ if(typeof plLive==='function'){ const P=plLive(ano).filter(p=>p.g==='D'||p.g==='L'||p.g==='G'); if(P.length){ const rf=plRealizado(ano); plano=P.map(p=>({n:p.nome,pl:+(p.meses||[])[m-1]||0,r:rf(p.g,p.nome)[m-1]||0,g:p.g})).filter(x=>x.pl>0).sort((a,b)=>b.pl-a.pl).slice(0,6); planoFonte='planejar'; } } }catch(e){}
+  try{ if(typeof plLive==='function'){ const P=plLive(ano).filter(p=>p.g==='D'||p.g==='L'||p.g==='G'); if(P.length){ const rf=plRealizado(ano); plano=P.map(p=>({n:p.nome,pl:+(p.meses||[])[m-1]||0,r:rf(p.g,p.nome,p.campo)[m-1]||0,g:p.g})).filter(x=>x.pl>0).sort((a,b)=>b.pl-a.pl).slice(0,6); planoFonte='planejar'; } } }catch(e){}
   if(!plano.length){ try{ plano=budget(m).map(b=>({n:b.sub,pl:b.lim,r:b.g,g:'D'})).sort((a,b)=>b.pl-a.pl).slice(0,6); planoFonte=plano.length?'orcamento':''; }catch(e){} }
   const passou = mesCur ? TODAY.getDate()/daysInMonth(ano,m) : (ano<TODAY.getFullYear()||(anoHoje&&m<TODAY.getMonth()+1)) ? 1 : 0;
   const plHTML=plano.length?plano.map(x=>{ const f=x.pl?x.r/x.pl:0; const cor=x.g==='G'?'var(--good)':f>1?'var(--crit)':f>Math.max(.85,passou+.1)?'var(--warn)':'var(--accent)';
@@ -7115,9 +7118,9 @@ var ECF=null;
 { const _rpl=renderPlanejar; renderPlanejar=function(v){ _rpl.apply(this,arguments); try{
     const hoje=new Date(); if(!(+PL.ano>hoje.getFullYear())) return; const P=plLive(PL.ano); if(!P.length) return;
     const rf=plRealizado(PL.ano); const usados={R:new Set(),D:new Set()};
-    const L=P.filter(p=>p.g!=='G').map(p=>{ const r=rf(p.g,p.nome); usados[p.g==='R'?'R':'D'].add(nkey(p.nome)); const pl=sum(p.meses,x=>+x||0), la=sum(r,x=>x); return {p,pl,la,d:la-pl}; });
+    const L=P.filter(p=>p.g!=='G').map(p=>{ const r=rf(p.g,p.nome,p.campo); usados[p.g==='R'?'R':'D'].add(nkey(p.nome)); const pl=sum(p.meses,x=>+x||0), la=sum(r,x=>x); return {p,pl,la,d:la-pl}; });
     // o que já está lançado no ano e não tem linha no plano
-    const fora=new Map(); realPorCat(PL.ano).forEach(x=>{ const g=x.t==='R'?'R':'D'; if(usados[g].has(nkey(x.cat))) return; const k=g+'|'+x.cat; fora.set(k,{g,cat:x.cat,v:(fora.get(k)||{v:0}).v+x.v}); });
+    const fora=new Map(); plItens(PL.ano).forEach(x=>{ const g=x.t; if(P.some(p=>p.g!=='G'&&(g==='R'?p.g==='R':p.g!=='R')&&nkey(plValorCampo(x,p.campo||'auto'))===nkey(p.nome))) return; const cat=plValorCampo(x,'auto'); const k=g+'|'+nkey(cat); fora.set(k,{g,cat,v:(fora.get(k)||{v:0}).v+x.v}); });
     const F=[...fora.values()].sort((a,b)=>b.v-a.v);
     const grid=v.querySelector('.grid'); if(!grid) return;
     const c=document.createElement('div'); c.className='card c12';
@@ -7151,6 +7154,65 @@ function plDoLancado(ano){
     const head=v.querySelector('.mini'); if(head){ const w=document.createElement('div'); w.className='fbtns'; w.style.margin='0 0 10px'; w.appendChild(b); const r=v.querySelector('#plResumo'); if(r) r.before(w); }
   }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
+
+/* ===== v2.0.1: plano por nível de detalhe — linhas por Plano, Categoria, Subcategoria, Referente ou Descrição ===== */
+const PL_CAMPOS=[['auto','Padrão (como antes)'],['plano','Plano de contas'],['cat','Categoria'],['sub','Subcategoria'],['ref','Referente (quem)'],['desc','Descrição']];
+function plItens(ano){ const out=[];
+  live('lanc').forEach(l=>{ if(!l.data||+l.data.slice(0,4)!==+ano||ehTransf(l)) return; const v=+l.valor||0; if(!v) return;
+    out.push({t:l.t==='R'?'R':'D', mes:+l.data.slice(5,7), v, plano:l.plano||'', cat:l.cat||'', sub:l.sub||'', ref:l.ref||'', desc:l.desc||'',
+      auto:l.t==='R'?(l.plano||l.sub||l.cat||l.desc):(l.cat||l.plano)}); });
+  live('compras').forEach(p=>!p.fatAjuste&&Object.entries(p.parc||{}).forEach(([ym,v])=>{ if(+ym.slice(0,4)!==+ano||!(+v)) return; const ci=typeof catInfo==='function'?catInfo(p.cat,p.sub):null;
+    out.push({t:'D', mes:+ym.slice(5,7), v:+v, plano:(ci&&ci.plano)||'', cat:p.cat||'', sub:p.sub||'', ref:p.ref||'', desc:p.desc||'', auto:p.cat||(p.ref?'Cartão · '+p.ref:'Cartão (sem categoria)')}); }));
+  return out; }
+function plValorCampo(x,campo){ const v=x[campo&&campo!=='auto'?campo:'auto']; return String(v||'').trim()||'(sem '+((PL_CAMPOS.find(c=>c[0]===campo)||[,'categoria'])[1]).toLowerCase()+')'; }
+plRealizado=function(ano){ const I=plItens(ano); const cache=new Map();
+  return (g,nome,campo)=>{ const t=g==='R'?'R':'D', c=campo||'auto', key=t+'|'+c; let m=cache.get(key);
+    if(!m){ m=new Map(); I.filter(x=>x.t===t).forEach(x=>{ const k=nkey(plValorCampo(x,c)); let a=m.get(k); if(!a){ a=Array(12).fill(0); m.set(k,a); } if(x.mes>=1&&x.mes<=12) a[x.mes-1]+=x.v; }); cache.set(key,m); }
+    return (m.get(nkey(nome))||Array(12).fill(0)).slice(); }; };
+function plGrupos(I,t,campo){ const m=new Map(); I.filter(x=>x.t===t).forEach(x=>{ const nome=plValorCampo(x,campo); const k=nkey(nome); let e=m.get(k); if(!e){ e={nome,t,v:0,mm:Array(12).fill(0)}; m.set(k,e); } e.v+=x.v; if(x.mes>=1&&x.mes<=12) e.mm[x.mes-1]+=x.v; });
+  return [...m.values()].filter(e=>Math.abs(e.v)>0.5).map(e=>{ let u=-1; for(let i=11;i>=0;i--){ if(Math.abs(e.mm[i])>0.004){ u=i; break; } } e.ult=u>=0?Math.round(e.mm[u]*100)/100:0; e.ultM=u; return e; }).sort((a,b)=>b.v-a.v); }
+var PL_ESC={R:'auto',D:'auto'};
+function plSelCampo(t){ return `<label class="mini">Uma linha por <select class="btn small" data-plcampo="${t}">${opt(PL_CAMPOS,PL_ESC[t])}</select></label>`; }
+/* 1) Escolher o que trazer do ano de referência */
+plEscolher=function(ano, base){
+  const I=plItens(base).filter(x=>x.mes<=mesesComDadoAno(base)), nb=mesesComDadoAno(base); const P=plLive(ano);
+  const S={R:plGrupos(I,'R',PL_ESC.R), D:plGrupos(I,'D',PL_ESC.D)};
+  const existe=(t,nome)=>P.some(p=>(t==='R'?p.g==='R':p.g!=='R')&&nkey(p.nome)===nkey(nome));
+  const bloco=(t,tit)=>`<div class="pl-bh"><h4 style="margin:0">${tit}</h4>${plSelCampo(t)}<span style="flex:1"></span><button class="btn small ghost" data-mk="${t}" data-on="1">Marcar todas</button><button class="btn small ghost" data-mk="${t}" data-on="0">Desmarcar todas</button></div>
+    ${S[t].length?`<div class="twrap short" style="max-height:34vh"><table><tbody>${S[t].map((e,i)=>`<tr><td><input type="checkbox" data-sg="${t}" data-i="${i}" ${existe(t,e.nome)?'disabled title="Já está no plano"':''}></td><td>${esc(e.nome)}${existe(t,e.nome)?' <span class="note">(já no plano)</span>':t==='D'&&plEhLazer(e.nome)?' <span class="note">(vai para Lazer)</span>':''}</td><td class="num note">média ${brl(e.v/nb)}/mês${e.ultM>=0?`<br>último (${MESES_C[e.ultM]}): <a href="#" data-ult="${t}|${i}" title="Usar este valor">${brl(e.ult)}</a>`:''}</td><td class="num note">${brl(e.v)} em ${base}</td><td><input class="sg-v" data-sv="${t}|${i}" inputmode="decimal" value="${esc(fmtNumBR(r10(e.v/nb)))}"></td></tr>`).join('')}</tbody></table></div>`:`<p class="note">Nada lançado em ${base}.</p>`}`;
+  modal(`<button class="btn small x" data-close>✕</button><h2>O que trazer de ${base} para ${ano}?</h2>
+    <p class="note">Escolha em <b>“Uma linha por”</b> o nível de detalhe — por exemplo <b>Referente</b> separa o salário de cada um (CIMATEC, VILLA GLOBAL) e <b>Subcategoria</b> abre as despesas em itens (Combustível, Prestação carro…). Na última coluna vem a média por mês de ${base}: digite outro valor se mudou ou toque no valor do último mês.</p>
+    ${bloco('R','💰 Receitas')}${bloco('D','🧾 Despesas')}
+    <div class="fbtns"><span class="mini" id="sgN"></span><button class="btn primary" id="sgOk">Montar o plano</button></div>`, root=>{
+    const cnt=()=>{ root.querySelector('#sgN').textContent=root.querySelectorAll('[data-sg]:checked').length+' marcada(s)'; };
+    root.querySelectorAll('[data-sg]').forEach(c=>c.onchange=cnt); cnt();
+    root.querySelectorAll('[data-plcampo]').forEach(sl=>sl.onchange=()=>{ PL_ESC[sl.dataset.plcampo]=sl.value; plEscolher(ano,base); });
+    root.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{ root.querySelectorAll(`[data-sg="${b.dataset.mk}"]:not(:disabled)`).forEach(c=>c.checked=b.dataset.on==='1'); cnt(); });
+    root.querySelectorAll('[data-sv]').forEach(inp=>{ inp.oninput=()=>{ const [t,i]=inp.dataset.sv.split('|'); const cb=root.querySelector(`[data-sg="${t}"][data-i="${i}"]`); if(cb&&!cb.checked&&!cb.disabled){ cb.checked=true; cnt(); } }; inp.onfocus=()=>setTimeout(()=>inp.select(),0); });
+    root.querySelectorAll('[data-ult]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const [t,i]=a.dataset.ult.split('|'); const inp=root.querySelector(`[data-sv="${t}|${i}"]`); inp.value=fmtNumBR(S[t][+i].ult); inp.dispatchEvent(new Event('input')); });
+    root.querySelector('#sgOk').onclick=async()=>{ const sel=[...root.querySelectorAll('[data-sg]:checked')].map(c=>{ const t=c.dataset.sg, e=S[t][+c.dataset.i]; const inp=root.querySelector(`[data-sv="${t}|${c.dataset.i}"]`); return {e,t,vm:Math.round(numBR(inp.value)*100)/100}; });
+      sel.forEach(({e,t,vm})=>{ const g=t==='R'?'R':(plEhLazer(e.nome)?'L':'D'); const campo=PL_ESC[t]==='auto'?undefined:PL_ESC[t]; const rec={ano,g,nome:e.nome,meses:Array(12).fill(vm),obs:''}; if(campo) rec.campo=campo; put('planos',rec); });
+      plBase0(ano); closeModal(); await plSalvarTudo(sel.length?'Plano montado com '+sel.length+' linha(s) ✓':'Plano criado — incluam as linhas ✓'); };
+  });
+};
+/* 2) Trazer do que já está lançado no próprio ano */
+plDoLancado=function(ano){
+  const I=plItens(ano); const P=plLive(ano);
+  const L=['R','D'].flatMap(t=>plGrupos(I,t,PL_ESC[t]).map(e=>Object.assign(e,{g:t==='R'?'R':(plEhLazer(e.nome)?'L':'D'),campo:PL_ESC[t]==='auto'?undefined:PL_ESC[t],meses:e.mm.map(v=>Math.round(v*100)/100),tot:e.v})));
+  const ex=e=>P.find(p=>p.g===e.g&&nkey(p.nome)===nkey(e.nome));
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">📥 Trazer do que já está lançado em ${ano}</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+   <p class="note">Cada item vira uma linha do plano com os valores <b>mês a mês</b> do que já está lançado (receitas, despesas e compras nos cartões). Escolha o nível de detalhe em “Uma linha por”.</p>
+   <div class="fbtns" style="margin:6px 0 10px">💰 Receitas: ${plSelCampo('R')} &nbsp; 🧾 Despesas: ${plSelCampo('D')}</div>
+   ${L.length?`<div class="pd-l"><label class="pd-i pd-h"><input type="checkbox" id="pdTodos" checked><span>Linha</span><span>Grupo</span><span class="num">Lançado no ano</span><span>No plano</span></label>
+   ${L.map((e,i)=>`<label class="pd-i"><input type="checkbox" data-pd="${i}" ${ex(e)?'':'checked'}><span>${esc(e.nome)}</span><span>${PL_G[e.g][0]} ${PL_G[e.g][1].split(' ')[0]}</span><span class="num">${brl(e.tot)}</span><span class="note">${ex(e)?'já existe — marque para substituir':'nova linha'}</span></label>`).join('')}</div>`:`<p class="note">Ainda não há nada lançado para ${ano}.</p>`}
+   <div class="fbtns" style="margin-top:12px"><button class="btn primary" id="pdOk">Trazer as marcadas</button><button class="btn" data-close>Cancelar</button></div>`, root=>{
+    root.querySelectorAll('[data-plcampo]').forEach(sl=>sl.onchange=()=>{ PL_ESC[sl.dataset.plcampo]=sl.value; plDoLancado(ano); });
+    const td=root.querySelector('#pdTodos'); if(td) td.onchange=e=>root.querySelectorAll('[data-pd]').forEach(c=>c.checked=e.target.checked);
+    root.querySelector('#pdOk').onclick=async()=>{ const sel=[...root.querySelectorAll('[data-pd]:checked')].map(c=>L[+c.dataset.pd]); if(!sel.length){ toast('Marque ao menos uma linha'); return; }
+      sel.forEach(e=>{ const o=ex(e); if(o) put('planos',Object.assign({},o,{meses:e.meses.slice(),campo:e.campo})); else { const rec={ano,g:e.g,nome:e.nome,meses:e.meses.slice(),obs:'trazido dos lançamentos'}; if(e.campo) rec.campo=e.campo; put('planos',rec); } });
+      closeModal(); await plSalvarTudo(`${sel.length} linha(s) trazida(s) dos lançamentos ✓`); };
+  });
+};
 </script>
 </body>
 </html>
