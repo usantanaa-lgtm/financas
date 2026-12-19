@@ -4682,13 +4682,15 @@ function conferir(cartao, ym, linhas){
   const itens=live('compras').filter(p=>p.cartao===cartao && (p.parc||{})[ym]).map(p=>({p, v:p.parc[ym], usado:false}));
   const res=linhas.map(l=>({l, st:'', it:null, marcar:false}));
   res.forEach(r=>{ if(r.l.valor<=0 || /^pagamento/.test(norm(r.l.desc))){ r.st='ign'; return; } const c=itens.filter(i=>!i.usado && Math.abs(i.v-r.l.valor)<0.005).sort((a,b)=>parecido(r.l.desc,b.p.desc)-parecido(r.l.desc,a.p.desc))[0]; if(c){ c.usado=true; r.st='ok'; r.it=c; } });
+  // diferença de centavos (arredondamento de parcela): mesma compra, até R$ 0,05
+  res.forEach(r=>{ if(r.st) return; const c=itens.filter(i=>!i.usado&&Math.abs(i.v-r.l.valor)<=0.05).map(i=>({i,s:parecido(r.l.desc,i.p.desc),d:diasEntre(r.l.data,i.p.data)})).filter(x=>x.s>=.3||x.d<=4).sort((a,b)=>b.s-a.s||a.d-b.d)[0]; if(c){ c.i.usado=true; r.st='ok'; r.it=c.i; r.cent=Math.round((r.l.valor-c.i.v)*100)/100; } });
   res.forEach(r=>{ if(r.st) return; const c=itens.filter(i=>!i.usado).map(i=>({i,s:parecidoForte(r.l.desc,i.p.desc),d:diasEntre(r.l.data,i.p.data)})).filter(x=>x.d<=4).sort((a,b)=>b.s-a.s||a.d-b.d)[0]; if(c&&c.s>=.5){ c.i.usado=true; r.st='dif'; r.it=c.i; } else { r.st='novo'; r.marcar=true; const w=itens.filter(i=>!i.usado).map(i=>({i,s:parecido(r.l.desc,i.p.desc)})).sort((a,b)=>b.s-a.s)[0]; if(w&&w.s>=.5) r.talvez=w.i; } });
   return {res, so:itens.filter(i=>!i.usado), totF:sum(res.filter(r=>r.st!=='ign'),r=>r.l.valor), totA:sum(itens,i=>i.v)};
 }
 function mostrarConf(c){
   const C=FT.conf; const n=k=>C.res.filter(r=>r.st===k).length;
   $('#ftRes').innerHTML=`<div class="kpis">${kpi('Na fatura do banco',brl(C.totF),C.res.length+' linha(s)','blue')}${kpi('Lançado no app',brl(C.totA),'compras deste cartão em '+ymLabel(FT.ym),'green')}${kpi('Diferença',brl(C.totF-C.totA),'',Math.abs(C.totF-C.totA)<.01?'green':'red')}${kpi('Resultado',n('ok')+' ✔ · '+n('novo')+' ✚ · '+n('dif')+' ≠','✔ lançado · ✚ falta lançar · ≠ mesma compra com valor diferente','amber')}</div>
-    ${C.texto?`<details class="note" style="margin:6px 0"><summary>Ver o texto que o app leu do PDF</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}<div class="twrap"><table id="tConf"><thead><tr><th></th><th>Data</th><th>Lançamento (banco)</th><th>Parcela</th><th class="num">Valor</th><th>Resultado</th></tr></thead><tbody>${C.res.map((r,i)=>`<tr><td>${r.st==='novo'?`<input type="checkbox" data-ci="${i}" ${r.marcar?'checked':''}>`:''}</td><td>${r.l.data?fmtDateS(r.l.data):''}</td><td>${esc(r.l.desc)}</td><td>${esc(r.l.parc)}</td><td class="num">${brl(r.l.valor)}</td><td>${r.st==='ok'?'<span class="st-good">✔ lançado</span>':r.st==='novo'?`<b style="color:var(--warn)">✚ não lançado</b>${r.talvez?`<br><span class="note">Não achei no app. Parecido, mas não é o mesmo: “${esc(r.talvez.p.desc)}” ${brl(r.talvez.v)}${r.talvez.p.data?' em '+fmtDateS(parseISO(r.talvez.p.data)):''}</span>`:''}`:r.st==='dif'?`<b style="color:var(--crit)">≠ valor diferente</b><br><span class="note">No app está ${brl(r.it.v)} em “${esc(r.it.p.desc)}”${r.it.p.data?' ('+fmtDateS(parseISO(r.it.p.data))+')':''} · diferença ${brl(r.l.valor-r.it.v)} · <a href="#" data-cfed="${r.it.p.id}">corrigir</a></span>`:'<span class="note">— pagamento/crédito</span>'}</td></tr>`).join('')}</tbody></table></div>
+    ${C.texto?`<details class="note" style="margin:6px 0"><summary>Ver o texto que o app leu do PDF</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">${esc(C.texto.join('\n'))}</pre></details>`:''}<div class="twrap"><table id="tConf"><thead><tr><th></th><th>Data</th><th>Lançamento (banco)</th><th>Parcela</th><th class="num">Valor</th><th>Resultado</th></tr></thead><tbody>${C.res.map((r,i)=>`<tr><td>${r.st==='novo'?`<input type="checkbox" data-ci="${i}" ${r.marcar?'checked':''}>`:''}</td><td>${r.l.data?fmtDateS(r.l.data):''}</td><td>${esc(r.l.desc)}</td><td>${esc(r.l.parc)}</td><td class="num">${brl(r.l.valor)}</td><td>${r.st==='ok'?(r.cent?`<span class="st-good">✔ lançado</span><br><span class="note">diferença de centavos (${brl(Math.abs(r.cent))}), arredondamento da parcela</span>`:'<span class="st-good">✔ lançado</span>'):r.st==='novo'?`<b style="color:var(--warn)">✚ não lançado</b>${r.talvez?`<br><span class="note">Não achei no app. Parecido, mas não é o mesmo: “${esc(r.talvez.p.desc)}” ${brl(r.talvez.v)}${r.talvez.p.data?' em '+fmtDateS(parseISO(r.talvez.p.data)):''}</span>`:''}`:r.st==='dif'?`<b style="color:var(--crit)">≠ valor diferente</b><br><span class="note">No app está ${brl(r.it.v)} em “${esc(r.it.p.desc)}”${r.it.p.data?' ('+fmtDateS(parseISO(r.it.p.data))+')':''} · diferença ${brl(r.l.valor-r.it.v)} · <a href="#" data-cfed="${r.it.p.id}">corrigir</a></span>`:'<span class="note">— pagamento/crédito</span>'}</td></tr>`).join('')}</tbody></table></div>
     ${C.so.length?`<h4>No app, mas não veio na fatura (${C.so.length})</h4><div class="twrap short"><table><tbody>${C.so.map(i=>`<tr class="clk" data-ed="${i.p.id}"><td>${esc(i.p.desc)}</td><td class="num">${brl(i.v)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
   $$('#ftRes [data-ci]').forEach(cb=>cb.onchange=()=>C.res[+cb.dataset.ci].marcar=cb.checked);
   $$('#ftRes [data-ed]').forEach(tr=>tr.onclick=()=>editarCompra(tr.dataset.ed));
@@ -5647,7 +5649,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.8.6';
+const APP_VER='1.8.8';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6431,7 +6433,7 @@ function ftComprasHead(){
   const fech=ftPref('fechado','0')==='1';
   return `<div class="cx-bh"><button class="cx-tog" id="ftTog" aria-expanded="${!fech}" title="Recolher ou abrir a lista">${fech?'▸':'▾'}</button><h3 style="margin:0">Compras da fatura</h3><span class="note" id="ftCnt"></span><span class="spacer"></span><button class="btn small" id="ftAlt" title="Mostrar a lista inteira, sem rolagem">${ftPref('cheio','0')==='1'?'↕ Altura fixa':'↕ Mostrar tudo'}</button></div>
   <div id="ftBody" ${fech?'hidden':''}><div class="cx-flt"><input id="ftQ" type="search" placeholder="🔎 Buscar lançamento ou categoria" value="${esc(FTF.q)}"><div class="msel" id="ftPes"></div><div class="msel" id="ftCat"></div><select id="ftPar"><option value="">Todas as parcelas</option><option value="v">Só à vista</option><option value="p">Só parceladas</option></select><select id="ftOk"><option value="">Conferidos e não conferidos</option><option value="n">Só não conferidos</option><option value="s">Só conferidos</option></select><button class="btn small" id="ftLimpaF">Limpar filtros</button></div><div class="ft-conf" id="ftConf"></div>
-  <div class="twrap cx-rs${ftPref('cheio','0')==='1'?' cheio':''}" id="ftWrap" style="${ftPref('cheio','0')==='1'?'':'height:'+ftPref('alt','420')+'px'}"><table id="tFt"></table></div><div class="note cx-dica">Arraste o canto inferior direito da lista para aumentar ou diminuir.</div></div>`;
+  <div class="twrap cx-rs${ftPref('cheio','0')==='1'?' cheio':''}" id="ftWrap" style="${ftPref('cheio','0')==='1'?'':'height:'+ftAltura()+'px'}"><table id="tFt"></table></div><div class="note cx-dica">Arraste o canto inferior direito da lista para aumentar ou diminuir.</div></div>`;
 }
 function ftComprasTabela(){
   const itens=FT.itens||[], el=document.getElementById('tFt'); if(!el) return;
@@ -6457,13 +6459,13 @@ function ftComprasLigar(){
   const box=$('#ftBox'); if(!box||box.dataset.on) return; box.dataset.on='1';
   $('#ftTog').onclick=()=>{ const b=$('#ftBody'), fech=!b.hidden; b.hidden=fech; ftSetPref('fechado',fech?'1':'0'); $('#ftTog').textContent=fech?'▸':'▾'; $('#ftTog').setAttribute('aria-expanded',!fech); };
   box.querySelector('.cx-bh h3').onclick=()=>$('#ftTog').click();
-  $('#ftAlt').onclick=()=>{ const w=$('#ftWrap'), ch=!w.classList.contains('cheio'); w.classList.toggle('cheio',ch); w.style.height=ch?'':ftPref('alt','420')+'px'; ftSetPref('cheio',ch?'1':'0'); $('#ftAlt').textContent=ch?'↕ Altura fixa':'↕ Mostrar tudo'; };
+  $('#ftAlt').onclick=()=>{ const w=$('#ftWrap'), ch=!w.classList.contains('cheio'); w.classList.toggle('cheio',ch); w.style.height=ch?'':ftAltura()+'px'; ftSetPref('cheio',ch?'1':'0'); $('#ftAlt').textContent=ch?'↕ Altura fixa':'↕ Mostrar tudo'; };
   let tq; $('#ftQ').oninput=e=>{ clearTimeout(tq); tq=setTimeout(()=>{ FTF.q=e.target.value; ftComprasTabela(); },150); };
   $('#ftPar').onchange=e=>{ FTF.par=e.target.value; ftComprasTabela(); };
   $('#ftOk').value=FTF.ok||''; $('#ftOk').onchange=e=>{ FTF.ok=e.target.value; ftComprasTabela(); };
   const tb=$('#tFt'); if(tb){ tb.addEventListener('click',e=>{ if(e.target.closest('[data-fok]')) e.stopPropagation(); },true); tb.addEventListener('change',e=>{ const cb=e.target.closest('[data-fok]'); if(!cb) return; const S=ftOkSet(); cb.checked?S.add(cb.dataset.fok):S.delete(cb.dataset.fok); ftOkGravar(S); ftOkPintar(); ftConfBarra(FT.itens||[]); if(FTF.ok) setTimeout(ftComprasTabela,250); }); }
   $('#ftLimpaF').onclick=()=>{ FTF.q=''; FTF.pes.clear(); FTF.cat.clear(); FTF.par=''; FTF.ok=''; $('#ftOk').value=''; $('#ftQ').value=''; ftComprasTabela(); };
-  const w=$('#ftWrap'); if(w&&window.ResizeObserver){ let t; new ResizeObserver(()=>{ if(w.classList.contains('cheio')||!w.offsetHeight) return; clearTimeout(t); t=setTimeout(()=>ftSetPref('alt',Math.max(160,Math.round(w.offsetHeight))),250); }).observe(w); }
+  const w=$('#ftWrap'); if(w){ let arr=false; w.addEventListener('pointerdown',e=>{ const r=w.getBoundingClientRect(); arr=(r.right-e.clientX<24&&r.bottom-e.clientY<24); }); window.addEventListener('pointerup',()=>{ if(!arr) return; arr=false; if(!w.classList.contains('cheio')&&w.offsetHeight) ftSetPref('alt',Math.round(w.offsetHeight)); }); }
 }
 { const _rf=renderFaturas; renderFaturas=function(v){ _rf(v); ftComprasLigar(); ftComprasTabela();
     document.querySelectorAll('#ftRes [data-cfed]').forEach(a=>a.onclick=e=>{ e.preventDefault(); editarCompra(a.dataset.cfed); }); };
@@ -6972,6 +6974,14 @@ function caTabela(I){
     caTabela(I);
   }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.render===_rc2); if(T) T.render=renderCarro; }
+
+/* v1.8.7: a conferência da fatura é refeita a cada vez que a tela atualiza — corrigiu um valor, o resultado já muda */
+{ const _rf3=renderFaturas; renderFaturas=function(v){ try{ if(FT.conf&&FT.conf.res&&FT.ym){ const old=FT.conf; const L=old.res.map(r=>r.l); const n=conferir(FT.cartao,FT.ym,L); n.texto=old.texto;
+        n.res.forEach((r,i)=>{ const o=old.res[i]; if(o&&o.st===r.st&&['novo'].includes(r.st)) r.marcar=o.marcar; }); FT.conf=n; } }catch(e){ console.warn(e); } return _rf3.apply(this,arguments); };
+  const T=TABS.find(t=>t.render===_rf3); if(T) T.render=renderFaturas; }
+
+/* v1.8.8: altura padrão da lista de compras = 65% da tela; só guarda a altura quando você arrasta o canto */
+function ftAltura(){ const v=+ftPref('alt','0'); return v>=300?v:Math.max(420,Math.round(innerHeight*0.65)); }
 </script>
 </body>
 </html>
