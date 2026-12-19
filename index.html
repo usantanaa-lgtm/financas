@@ -2814,9 +2814,9 @@ function carroItens(){
     const cat=(o.kw&&o.kw.carro)?o.kw.cat:carroTipo([o.sub,o.ref,o.desc,o.cat,o.obs].join(' '),o.sub||o.ref||'AUTOMÓVEL');
     out.push({fonte:'SAÍDA',data:o.data,mes:o.mes,valor:o.valor,pago:o.pago,desc:o.nome+(o.obs?' · '+o.obs:''),cat,cartao:/cart|cr[eé]d/.test(norm(o.forma)),ref:o,linha:o.aba+' '+o.linha}); });
   // 2) Cartões: compras com texto de carro (lançamento, referente, anotações) — uma linha por parcela do mês
-  STATE.cartoes.forEach(c=>c.compras.forEach(p=>{ const txt=[p.lan,p.ref,p.cat,p.sub,p.nota].join(' '); if(!((p.cls&&p.cls.carro)||CAR_RE.test(norm(txt)))) return; const tipo=(p.cls&&p.cls.carro)?p.cls.cat:carroTipo(txt,p.sub||'AUTOMÓVEL'); p.meses.forEach((x,i)=>{ if(!x) return;
-    const d=p.data&&p.data.getMonth()===i?p.data:new Date(ano,i,1);
-    out.push({fonte:'Cartão '+c.nome,data:d,mes:i+1,valor:x,pago:true,desc:[p.lan,p.ref,p.nota].filter(Boolean).join(' · '),cat:tipo,ref:p,linha:p.aba+' '+p.linha}); }); }));
+  STATE.cartoes.forEach(c=>c.compras.forEach(p=>{ const txt=[p.lan,p.ref,p.cat,p.sub,p.nota].join(' '); if(!((p.cls&&p.cls.carro)||CAR_RE.test(norm(txt)))) return; const tipo=(p.cls&&p.cls.carro)?p.cls.cat:carroTipo(txt,p.sub||'AUTOMÓVEL'); const nP=p.meses.filter(Boolean).length; let kP=0; p.meses.forEach((x,i)=>{ if(!x) return; kP++;
+    const d=p.data||new Date(ano,i,1);
+    out.push({fonte:'Cartão '+c.nome,data:d,mes:i+1,valor:x,pago:true,desc:[p.lan,p.ref,p.nota].filter(Boolean).join(' · ')+(nP>1?` · parcela ${kP}/${nP} (fatura de ${MESES_C[i]})`:''),cat:tipo,ref:p,linha:p.aba+' '+p.linha}); }); }));
   // 3) Aba Carro: abastecimentos (servem para km/consumo; no custo só entram se não estiverem na SAÍDA nem nos cartões)
   STATE.carro.filter(a=>a.data.getFullYear()===ano).forEach(a=>{ out.push({fonte:'Aba Carro',data:a.data,mes:a.data.getMonth()+1,valor:a.valor,pago:true,desc:[a.comb,a.posto].filter(Boolean).join(' · ')||'Abastecimento',cat:'COMBUSTÍVEL',ref:a,linha:'Carro '+(a.linha||'')}); });
   // duplicidades: mesmo valor (±R$ 0,05) e data a até 5 dias — a SAÍDA prevalece, depois o cartão
@@ -2877,7 +2877,7 @@ function renderCarro(v, rows){
   line('chCaP',AP.map(c=>fmtDateS(c.data)),[lineDS('R$/litro',AP.map(c=>c.preco),series(4))],{fmt:x=>'R$ '+x.toFixed(2).replace('.',','),tipFmt:x=>brl(x),lblFmt:x=>x.toFixed(2).replace('.',','),zero:false,empty:'A aba Carro não tem o valor do litro preenchido.'});
   const kmM=Array(12).fill(0); A.forEach(a=>{ kmM[a.data.getMonth()]+=a.kmD||0; });
   vbar('chCaK',MESES_C,[barDS('Km',kmM,series(1))],{fmt:x=>fmtInt.format(x)+' km',tipFmt:x=>fmtInt.format(x)+' km',empty:'Sem hodômetro na aba Carro.'});
-  table('tCa',[{h:'Data',v:x=>x.data,f:fmtDateS},{h:'Fonte',v:x=>x.fonte},{h:'Linha',v:x=>x.linha},{h:'Descrição / anotação',v:x=>x.desc,cls:'wrap'},{h:'Tipo',v:x=>x.cat},{h:'Valor',v:x=>x.valor,num:1,f:brl},{h:'Situação',v:x=>x.dup||'',html:x=>x.dup?`<span class="pill"><span class="dot" style="background:var(--axis)"></span>ignorado: ${esc(x.dup)}</span>`:x.pago?'<span class="pill"><span class="dot" style="background:var(--good)"></span>contado</span>':'<span class="pill"><span class="dot" style="background:var(--warn)"></span>em aberto</span>'}],I.slice().reverse(),{empty:'Nenhum gasto de carro encontrado na SAÍDA, nos cartões ou na aba Carro.',onClick:x=>{ if(x.fonte==='SAÍDA') openDetail(x.ref); },foot:(c,i)=>i===0?'Total contado':c.h==='Valor'?brl(tot):''});
+  table('tCa',[{h:'Data',v:x=>x.data,f:fmtDateS},{h:'Fonte',v:x=>x.fonte},{h:'Linha',v:x=>x.linha},{h:'Descrição / anotação',v:x=>x.desc,cls:'wrap'},{h:'Tipo',v:x=>x.cat},{h:'Valor',v:x=>x.valor,num:1,f:brl},{h:'Situação',v:x=>x.dup||'',html:x=>x.dup?`<span class="pill" title="${esc(dupTxt(x.dup))}"><span class="dot" style="background:var(--axis)"></span>${esc(dupTxt(x.dup))}</span>`:x.pago?'<span class="pill"><span class="dot" style="background:var(--good)"></span>contado</span>':'<span class="pill"><span class="dot" style="background:var(--warn)"></span>em aberto</span>'}],I.slice().reverse(),{empty:'Nenhum gasto de carro encontrado na SAÍDA, nos cartões ou na aba Carro.',onClick:x=>carroDetalhe(x),foot:(c,i)=>i===0?'Total contado':c.h==='Valor'?brl(tot):''});
   bindExports({car:()=>exportSheets('carro',[['Gastos do carro',I.map(x=>({Data:x.data,Fonte:x.fonte,Linha:x.linha,Descrição:x.desc,Tipo:x.cat,Valor:x.valor,Situação:x.dup||'contado'}))]])});
 }
 
@@ -4115,7 +4115,7 @@ function dbToState(ano){
       const meses=MESES.map((_,i)=>+((p.parc||{})[ano+'-'+String(i+1).padStart(2,'0')]||0));
       const tot=sum(meses,x=>x); if(!tot) return;
       meses.forEach((x,i)=>card.meses[i]+=x);
-      card.compras.push({cartao:c.nome, final:c.final||'', data:parseISO(p.data), lan:p.desc||'', forma:p.forma||'', ref:p.ref||p.sub||'', valorCompra:+p.valor||0, parcelas:+p.n||0, valorParcela:p.forma==='Parcelado'&&p.n?Math.round(p.valor/p.n*100)/100:+p.valor||0, meses, total:tot, nota:[p.cat,p.sub,p.obs].filter(Boolean).join(' · '), cat:p.cat||'', sub:p.sub||'', aba:'', linha:'', src:{k:'compra',id:p.id}});
+      card.compras.push({id:p.id, cartao:c.nome, final:c.final||'', data:parseISO(p.data), lan:p.desc||'', forma:p.forma||'', ref:p.ref||p.sub||'', valorCompra:+p.valor||0, parcelas:+p.n||0, valorParcela:p.forma==='Parcelado'&&p.n?Math.round(p.valor/p.n*100)/100:+p.valor||0, meses, total:tot, nota:[p.cat,p.sub,p.obs].filter(Boolean).join(' · '), cat:p.cat||'', sub:p.sub||'', aba:'', linha:'', src:{k:'compra',id:p.id}});
     });
     S.cartoes.push(card);
     S.cadCart.push({cartao:c.nome, aba:c.nome, ref:refFatura(c), limite:+c.limite||0, venc:+c.venc||0, melhor:+c.melhor||0, conta:c.conta||'', ativo:c.ativo!==false});
@@ -4133,7 +4133,7 @@ function dbToState(ano){
   // orçamento anual, previsões, carro
   live('budget').filter(b=>!b.ano||+b.ano===ano).forEach(b=>{ const ini=Math.min(12,Math.max(1,+b.ini||1)), n=Math.min(12,Math.max(1,+b.n||12)); S.budget.push({cat:b.cat||'',sub:b.sub||'',tipo:TIPOG(b.tipo),valor:+b.valor||0,ini,n,meses:MESES.map((_,i)=>(i+1>=ini&&i+1<ini+n)?+b.valor||0:0)}); });
   live('prev').forEach(p=>{ const d=parseISO(p.data); if(!d||d.getFullYear()!==ano) return; S.prev.push({data:d,mes:d.getMonth()+1,tipo:p.tipo||'',valor:+p.valor||0,conta:p.conta||'',cartao:p.cartao||'',cat:p.cat||'',sub:p.sub||'',desc:p.desc||'',status:p.status||''}); });
-  live('carro').forEach(a=>{ const d=parseISO(a.data); if(!d) return; S.carro.push({data:d,comb:a.comb||'',posto:a.posto||'',rede:a.rede||'',preco:+a.preco||0,litros:+a.litros||0,valor:+a.valor||0,hod:+a.hod||0,cheio:!!a.cheio}); });
+  live('carro').forEach(a=>{ const d=parseISO(a.data); if(!d) return; S.carro.push({id:a.id,lanc:a.lanc,obs:a.obs||'',data:d,comb:a.comb||'',posto:a.posto||'',rede:a.rede||'',preco:+a.preco||0,litros:+a.litros||0,valor:+a.valor||0,hod:+a.hod||0,cheio:!!a.cheio}); });
   S.carro.sort((a,b)=>a.data-b.data||a.hod-b.hod);
   finishState(S);
   S.transfs.forEach(o=>{ o.transf=true; o.atrasado=false; o.sit=o.pago?'Pago':'Em aberto'; o.searchTxt=norm([o.plano,o.desc,o.conta].join(' ')); });
@@ -5647,7 +5647,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.8.5';
+const APP_VER='1.8.6';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6888,6 +6888,90 @@ function ftConfBarra(itens){ const el=document.getElementById('ftConf'); if(!el)
   el.innerHTML=`<div class="ft-conf-bar"><span style="width:${pc}%"></span></div><span><b>${ok.length} de ${itens.length}</b> conferidos · ${brl(vOk)} conferido · falta conferir ${brl(tot-vOk)}</span><span class="spacer" style="flex:1"></span>${ok.length===itens.length?'<b style="color:var(--good,#1a7f37)">Tudo conferido ✓</b>':''}<button class="btn small" id="ftOkLimpa">Limpar marcações</button>`;
   el.querySelector('#ftOkLimpa').onclick=()=>{ if(!confirm('Tirar todas as marcações de conferido desta fatura?')) return; const S2=ftOkSet(); S2.clear(); ftOkGravar(S2); ftComprasTabela(); toast('Marcações limpas'); };
 }
+
+const fmtD=(v,d)=>(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+function dupTxt(t){ t=String(t||''); if(/aba Carro/.test(t)) return 'não somado: o combustível já entra pelos abastecimentos da aba Carro'; if(/km\/consumo/.test(t)) return 'não somado: abastecimento usado só para km e consumo'; if(/^já está em/.test(t)) return 'não somado: repetido, '+t; return 'não somado: '+t; }
+/* ===== v1.8.6: clicar num gasto do carro abre os detalhes (combustível, km, litros, preço…) ===== */
+function carroDetalhe(x){
+  const kv=L=>`<div class="kv">${L.filter(r=>r[1]!==''&&r[1]!=null).map(([k,v])=>`<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
+  const situ=x.dup?esc(dupTxt(x.dup)):x.pago?'contado':'em aberto';
+  let corpo='', botoes='';
+  if(x.fonte==='Aba Carro'){ const a=x.ref;
+    const todos=STATE.carro.filter(b=>b.hod>0).sort((b,c)=>b.data-c.data||b.hod-c.hod); const i=todos.indexOf(a); const ant=i>0?todos[i-1]:null;
+    const km=a.hod&&ant?a.hod-ant.hod:0; const cons=km>0&&a.litros>0?km/a.litros:0;
+    corpo=kv([['Data',fmtDateS(a.data)],['Combustível',esc(a.comb||'—')],['Posto',esc(a.posto||'—')],['Valor',brl(a.valor)],['Preço do litro',a.preco?'R$ '+fmtD(a.preco,3):'—'],['Litros',a.litros?fmtD(a.litros,2)+' L':'—'],['Hodômetro',a.hod?fmtInt.format(a.hod)+' km':'—'],['Km desde o anterior',km>0?fmtInt.format(km)+' km':'—'],['Consumo',cons?fmtD(cons,1)+' km/L':'—'],['Tanque cheio',a.cheio?'Sim':'Não'],['Observação',esc(a.obs||'')],['Situação no custo',situ]]);
+    if(a.id) botoes+=`<button class="btn primary" id="cdEd">✏️ Editar abastecimento</button>`;
+    if(a.lanc) botoes+=`<button class="btn" id="cdLanc">Abrir lançamento</button>`;
+  } else if(x.fonte==='SAÍDA'){ const o=x.ref; const ab=live('carro').find(c=>c.lanc===o.id);
+    corpo=kv([['Data',fmtDateS(o.data)],['Descrição',esc(o.nome||'')],['Valor',brl(o.valor)],['Tipo',esc(x.cat)],['Categoria',esc([o.cat,o.sub].filter(Boolean).join(' · '))],['Forma',esc(o.forma||'')],['Status',esc(o.status||'')],ab?['Combustível',esc(ab.comb||'—')]:['',''],ab?['Litros / preço',`${ab.litros?fmtD(ab.litros,2)+' L':'—'} · ${ab.preco?'R$ '+fmtD(ab.preco,3):'—'}`]:['',''],ab&&ab.hod?['Hodômetro',fmtInt.format(ab.hod)+' km']:['',''],['Observação',esc(o.obs||'')],['Situação no custo',situ]].filter(r=>r[0]));
+    botoes=`<button class="btn primary" id="cdLanc2">Abrir lançamento</button>`;
+  } else { const p=x.ref;
+    corpo=kv([['Data da compra',p.data?fmtDateS(p.data):'—'],['Cartão',esc(x.fonte.replace(/^Cartão /,''))],['Lançamento',esc(p.lan||'')],['Valor da parcela',brl(x.valor)],['Valor da compra',p.valorCompra?brl(p.valorCompra):''],['Parcelas',p.parcelas>1?p.parcelas+'x':'à vista'],['Tipo',esc(x.cat)],['Anotações',esc([p.ref,p.nota].filter(Boolean).join(' · '))],['Situação no custo',situ]]);
+    if(p.id) botoes=`<button class="btn primary" id="cdCompra">✏️ Editar compra</button>`;
+  }
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">⛽ ${esc(x.cat||'Gasto do carro')}</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div><p class="note" style="margin:4px 0 10px">Fonte: ${esc(x.fonte)}${x.linha&&x.linha.trim()?' · '+esc(x.linha):''}</p>${corpo}<div class="fbtns" style="margin-top:14px">${botoes}<button class="btn" data-close>Fechar</button></div>`, root=>{
+    const b=(id,fn)=>{ const e=root.querySelector(id); if(e) e.onclick=fn; };
+    b('#cdEd',()=>{ closeModal(); editarAbast(x.ref.id); });
+    b('#cdLanc',()=>{ const o=STATE.lanc.find(l=>l.id===x.ref.lanc)||STATE.lanc.find(l=>l.src&&l.src.id===x.ref.lanc); closeModal(); if(o) openDetail(o); else { const c=live('compras').find(c=>c.id===x.ref.lanc); if(c) editarCompra(c.id); else toast('Lançamento não encontrado'); } });
+    b('#cdLanc2',()=>{ closeModal(); openDetail(x.ref); });
+    b('#cdCompra',()=>{ closeModal(); editarCompra(x.ref.id); });
+  });
+}
+function editarAbast(id){ const a=live('carro').find(c=>c.id===id); if(!a){ toast('Abastecimento não encontrado'); return; }
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">✏️ Abastecimento</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+   <div class="fgrid" style="margin-top:10px">
+    ${field('Data',`<input type="date" id="eaData" value="${esc(String(a.data||'').slice(0,10))}">`)}
+    ${field('Combustível',`<select id="eaComb">${combOpcoes(a.comb||'')}</select>`)}
+    ${field('Posto',`<input id="eaPosto" value="${esc(a.posto||'')}">`)}
+    ${field('Valor (R$)',`<input id="eaValor" inputmode="decimal" value="${esc(fmtNumBR(a.valor||0))}">`)}
+    ${field('Preço do litro',`<input id="eaPreco" inputmode="decimal" value="${a.preco?esc(String(a.preco).replace('.',',')):''}">`)}
+    ${field('Litros',`<input id="eaLitros" inputmode="decimal" value="${a.litros?esc(fmtD(a.litros,2)):''}">`,'','Vazio = calcula pelo valor ÷ preço do litro.')}
+    ${field('Hodômetro (km)',`<input id="eaHod" inputmode="numeric" value="${a.hod?esc(String(a.hod)):''}">`)}
+    ${field('Tanque cheio',`<select id="eaCheio">${opt([['1','Sim'],['0','Não']],a.cheio?'1':'0')}</select>`)}
+    ${field('Observação',`<input id="eaObs" value="${esc(a.obs||'')}">`,'span2')}
+   </div>
+   <div class="fbtns" style="margin-top:14px"><button class="btn primary" id="eaOk">Salvar</button><button class="btn" data-close>Cancelar</button><span style="flex:1"></span><button class="btn danger" id="eaDel">Excluir</button></div>`, root=>{
+    const v=id=>root.querySelector(id).value;
+    root.querySelector('#eaOk').onclick=async()=>{ const valor=toNum(v('#eaValor'))||0, preco=toNum(v('#eaPreco'))||0; let litros=toNum(v('#eaLitros'))||0; if(!litros&&valor&&preco) litros=Math.round(valor/preco*100)/100;
+      if(!v('#eaData')){ toast('Informe a data'); return; }
+      put('carro',Object.assign({},a,{data:v('#eaData'),comb:v('#eaComb'),posto:v('#eaPosto').trim(),valor,preco,litros,hod:+String(v('#eaHod')).replace(/\D/g,'')||0,cheio:v('#eaCheio')==='1',obs:v('#eaObs').trim()}));
+      closeModal(); await commit('Abastecimento salvo ✓'); renderView(); };
+    root.querySelector('#eaDel').onclick=async()=>{ if(!confirm('Excluir este abastecimento do registro do carro? (O lançamento de despesa, se houver, continua.)')) return; del('carro',a.id); closeModal(); await commit('Abastecimento excluído'); renderView(); };
+  });
+}
+
+/* ===== v1.8.6: filtros na tabela "Todos os gastos do carro", com o total seguindo o filtro ===== */
+var CAF={q:'',fonte:new Set(),tipo:new Set(),sit:''};
+function caSit(x){ return x.dup?'nao':x.pago?'ok':'aberto'; }
+function caTabela(I){
+  const tb=document.getElementById('tCa'); if(!tb) return;
+  const grp=f=>{ const m=new Map(); I.forEach(x=>{ const k=f(x); m.set(k,(m.get(k)||0)+1); }); return [...m].map(([k,n])=>({k,l:k,n})).sort((a,b)=>a.l.localeCompare(b.l,'pt-BR')); };
+  const oF=grp(x=>x.fonte), oT=grp(x=>x.cat||'—');
+  [...CAF.fonte].forEach(k=>{ if(!oF.some(o=>o.k===k)) CAF.fonte.delete(k); }); [...CAF.tipo].forEach(k=>{ if(!oT.some(o=>o.k===k)) CAF.tipo.delete(k); });
+  const ef=document.getElementById('caFonte'), et=document.getElementById('caTipo');
+  if(ef) msel(ef,oF,CAF.fonte,'fontes','Todas as fontes',()=>caTabela(I));
+  if(et) msel(et,oT,CAF.tipo,'tipos','Todos os tipos',()=>caTabela(I));
+  const q=norm(CAF.q);
+  const R=I.filter(x=>(!q||norm([x.desc,x.cat,x.fonte,x.linha].join(' ')).includes(q))&&(!CAF.fonte.size||CAF.fonte.has(x.fonte))&&(!CAF.tipo.size||CAF.tipo.has(x.cat||'—'))&&(!CAF.sit||caSit(x)===CAF.sit));
+  const filt=R.length!==I.length; const cont=R.filter(x=>!x.dup), tot=sum(cont,x=>x.valor), nao=sum(R.filter(x=>x.dup),x=>x.valor);
+  const res=document.getElementById('caRes'); if(res) res.innerHTML=`<b>${R.length}</b>${filt?' de '+I.length:''} lançamento(s) · somado no custo <b>${brl(tot)}</b>${nao?` · não somado ${brl(nao)}`:''}`;
+  const lf=document.getElementById('caLimpa'); if(lf) lf.hidden=!(CAF.q||CAF.fonte.size||CAF.tipo.size||CAF.sit);
+  table('tCa',[{h:'Data',v:x=>x.data,f:fmtDateS},{h:'Fonte',v:x=>x.fonte},{h:'Linha',v:x=>x.linha},{h:'Descrição / anotação',v:x=>x.desc,cls:'wrap'},{h:'Tipo',v:x=>x.cat},{h:'Valor',v:x=>x.valor,num:1,f:brl},
+    {h:'Situação',v:x=>x.dup||'',html:x=>x.dup?`<span class="pill" title="${esc(dupTxt(x.dup))}"><span class="dot" style="background:var(--axis)"></span>${esc(dupTxt(x.dup))}</span>`:x.pago?'<span class="pill"><span class="dot" style="background:var(--good)"></span>contado</span>':'<span class="pill"><span class="dot" style="background:var(--warn)"></span>em aberto</span>'}],
+    R.slice().reverse(),{empty:filt?'Nada com esses filtros.':'Nenhum gasto de carro encontrado.',onClick:x=>carroDetalhe(x),foot:(c,i)=>i===0?(filt?'Total somado (filtrado)':'Total somado'):c.h==='Valor'?brl(tot):''});
+}
+{ const _rc2=renderCarro; renderCarro=function(v,rows){ _rc2(v,rows); try{
+    const tb=v.querySelector('#tCa'); if(!tb) return; const w=tb.closest('.twrap'); if(!w||v.querySelector('#caFlt')) return;
+    const I=carroItens().filter(x=>carroOk(x.data,x.mes,[x.desc,x.cat,x.fonte].join(' ')));
+    const d=document.createElement('div'); d.innerHTML=`<div class="cx-flt" id="caFlt"><input id="caQ" type="search" placeholder="🔎 Buscar posto, descrição…" value="${esc(CAF.q)}"><div class="msel" id="caFonte"></div><div class="msel" id="caTipo"></div><select id="caSit"><option value="">Todas as situações</option><option value="ok">Somados no custo</option><option value="nao">Não somados</option><option value="aberto">Em aberto</option></select><button class="btn small" id="caLimpa">Limpar filtros</button></div><div class="note" id="caRes" style="margin:0 0 8px"></div>`;
+    w.before(...d.childNodes);
+    v.querySelector('#caSit').value=CAF.sit;
+    let t; v.querySelector('#caQ').oninput=e=>{ clearTimeout(t); t=setTimeout(()=>{ CAF.q=e.target.value; caTabela(I); },150); };
+    v.querySelector('#caSit').onchange=e=>{ CAF.sit=e.target.value; caTabela(I); };
+    v.querySelector('#caLimpa').onclick=()=>{ CAF.q=''; CAF.fonte.clear(); CAF.tipo.clear(); CAF.sit=''; v.querySelector('#caQ').value=''; v.querySelector('#caSit').value=''; caTabela(I); };
+    caTabela(I);
+  }catch(e){ console.warn(e); } };
+  const T=TABS.find(t=>t.render===_rc2); if(T) T.render=renderCarro; }
 </script>
 </body>
 </html>
