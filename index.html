@@ -2905,7 +2905,7 @@ function contasModel(){
   const L=STATE.lanc.concat(STATE.transfs||[]); const names=uniq(STATE.contas.map(c=>c.nome).concat(L.map(o=>o.conta).filter(Boolean)));
   const key=n=>nkey(n);
   const rows=names.map(n=>({nome:n,cad:STATE.contas.find(c=>key(c.nome)===key(n))||null})).concat([{nome:SEM_CONTA,cad:null}]);
-  rows.forEach(r=>{ const its=L.filter(o=>r.nome===SEM_CONTA?!o.conta:key(o.conta)===key(r.nome)); r.its=its;
+  rows.forEach(r=>{ const ini0=r.cad&&r.cad.inicio?parseISO(r.cad.inicio):null; const its=L.filter(o=>(r.nome===SEM_CONTA?!o.conta:key(o.conta)===key(r.nome))&&(!ini0||!o.data||o.data>=ini0)); r.its=its;
     const jaFoi=o=>o.pago && (!STATE.app || o.data<=TODAY); const P=its.filter(jaFoi), A=its.filter(o=>!jaFoi(o));
     r.tipo=r.cad?r.cad.tipo:''; r.ativa=r.cad?r.cad.ativa!==false:true; r.ini=r.cad&&r.ativa?r.cad.ini:0;
     r.rec=sum(P.filter(o=>o.t==='R'&&!o.transf),o=>o.valor); r.desp=sum(P.filter(o=>o.t==='D'&&!o.transf),o=>o.valor);
@@ -4146,7 +4146,7 @@ function dbToState(ano){
   });
   S.cartoes.forEach(c=>c.compras.forEach(p=>{ p.cls=kwClass([p.lan,p.ref,p.forma,p.nota].join(' '),S); }));
   // contas bancárias
-  live('contas').forEach(c=>S.contas.push({nome:c.nome, tipo:c.tipo||'', ini:saldoContaAntes(c, ano+'-01-01'), ativa:c.ativa!==false}));
+  live('contas').forEach(c=>S.contas.push({nome:c.nome, tipo:c.tipo||'', ini:saldoContaAntes(c, ano+'-01-01'), ativa:c.ativa!==false, inicio:(c.inicio||'').slice(0,10)}));
   // orçamento anual, previsões, carro
   live('budget').filter(b=>!b.ano||+b.ano===ano).forEach(b=>{ const ini=Math.min(12,Math.max(1,+b.ini||1)), n=Math.min(12,Math.max(1,+b.n||12)); S.budget.push({cat:b.cat||'',sub:b.sub||'',tipo:TIPOG(b.tipo),valor:+b.valor||0,ini,n,meses:MESES.map((_,i)=>(i+1>=ini&&i+1<ini+n)?+b.valor||0:0)}); });
   live('prev').forEach(p=>{ const d=parseISO(p.data); if(!d||d.getFullYear()!==ano) return; S.prev.push({data:d,mes:d.getMonth()+1,tipo:p.tipo||'',valor:+p.valor||0,conta:p.conta||'',cartao:p.cartao||'',cat:p.cat||'',sub:p.sub||'',desc:p.desc||'',status:p.status||''}); });
@@ -4171,7 +4171,8 @@ function ehTransf(l){ if(l.transf) return true; const pt=cfg().planosTransf; if(
    Ponto de partida: o "acerto com o banco" mais recente (saldoRef {data, valor}); sem acerto,
    o saldo inicial do cadastro vale como saldo antes de 1º de janeiro do ano-base. */
 function movsConta(c){
-  const k=nkey(c.nome), out=[];
+  const k=nkey(c.nome), out=[]; const ini=(c.inicio||'').slice(0,10);
+  const _push=out.push.bind(out); out.push=m=>{ if(ini&&m.d<ini) return out.length; return _push(m); };
   live('lanc').forEach(l=>{ if(!PAGO_SET.has(norm(l.status)) || nkey(l.conta||'')!==k || !(+l.valor)) return; const d=(l.dataPag||l.data||'').slice(0,10); if(d) out.push({d, u:l.u||0, v:(l.t==='R'?1:-1)*(+l.valor)}); });
   live('faturas').forEach(f=>{ if(f.status!=='PAGO' || f.pagoCom) return; const cc=cartaoById(f.cartao); const conta=f.conta||(cc&&cc.conta)||''; if(nkey(conta)!==k) return;
     const v=f.valorPago!=null?+f.valorPago:totalFatura(f.cartao,f.ym); const d=(f.dataPag||(f.ym+'-'+String(Math.min(28,+(cc&&cc.venc)||10)).padStart(2,'0'))).slice(0,10); if(v) out.push({d, u:f.u||0, v:-v}); });
@@ -4724,7 +4725,7 @@ function mostrarConf(c){
 /* ------------------------------ CADASTROS ------------------------------ */
 let CAD_ABA = 'contas', IMG_NOVA, BAND_NOVA=null;
 const CAD_DEF = {
-  contas:{t:'Contas bancárias', k:'contas', cols:[['nome','Conta','text'],['tipo','Tipo','text'],['saldoIni','Saldo inicial (opcional)','money'],['logo','Ícone (imagem)','img'],['cor','Cor do ícone (se não tiver imagem)','cor'],['ativa','Ativa','bool']], novo:()=>({nome:'',tipo:'CORRENTE',saldoIni:0,cor:'',ativa:true}), ord:(a,b)=>a.nome.localeCompare(b.nome,'pt')},
+  contas:{t:'Contas bancárias', k:'contas', cols:[['nome','Conta','text'],['tipo','Tipo','text'],['saldoIni','Saldo inicial (opcional)','money'],['inicio','Usar a partir de (opcional)','date'],['logo','Ícone (imagem)','img'],['cor','Cor do ícone (se não tiver imagem)','cor'],['ativa','Ativa','bool']], novo:()=>({nome:'',tipo:'CORRENTE',saldoIni:0,cor:'',ativa:true}), ord:(a,b)=>a.nome.localeCompare(b.nome,'pt')},
   cartoes:{t:'Cartões', k:'cartoes', cols:[['nome','Cartão','text'],['final','Final','text'],['bandeira','Bandeira','bandeira'],['logo','Ícone do banco (imagem)','img'],['cor','Cor do ícone (se não tiver imagem)','cor'],['limite','Limite (opcional)','money'],['venc','Dia de vencimento','int'],['melhor','Melhor dia de compra','int'],['conta','Conta de pagamento','conta'],['ref','Nome na SAÍDA (planilha)','text'],['ativo','Ativo','bool']], novo:()=>({nome:'',final:'',bandeira:'',cor:'',limite:0,venc:10,melhor:3,conta:'',ref:'',ativo:true}), ord:(a,b)=>a.nome.localeCompare(b.nome,'pt')},
   cats:{t:'Categorias', k:'cats', cols:[['cat','Categoria','text'],['sub','Subcategoria','text'],['plano','Plano de contas','text'],['tipo','Tipo','tipo'],['limite','Limite mensal','money'],['ativa','Ativa','bool']], novo:()=>({cat:'',sub:'',plano:'',tipo:'',limite:0,ativa:true}), ord:(a,b)=>(a.cat+'|'+a.sub).localeCompare(b.cat+'|'+b.sub,'pt')}
 };
@@ -4757,6 +4758,7 @@ function editarCad(aba, rec){
     if(t==='cor') return field(l,`<div style="display:flex;gap:8px;align-items:center"><input name="${k}" type="color" value="${esc(val||corPadrao(r.nome||''))}" style="width:56px;padding:2px;height:38px"><span class="note">Sugerida pelo nome; mude se quiser.</span></div>`);
     if(t==='bandeira') return field(l,`<select name="${k}">${opt(['Visa','Mastercard','Elo','American Express','Hipercard','Outra'],val,'—')}</select>`)+field('Imagem da bandeira',`<div class="img-up"><span id="bandPrev">${val&&(cfg().bandImg||{})[val]?`<img src="${(cfg().bandImg||{})[val]}">`:'<span class="note">sem imagem</span>'}</span><label class="btn small"><input type="file" accept="image/*" id="bandArq" hidden>Escolher imagem</label></div>`,'','Vale para todos os cartões dessa bandeira.');
     if(t==='img') return field(l,`<div class="img-up"><span id="imgPrev">${val?`<img src="${val}">`:'<span class="note">sem imagem</span>'}</span><label class="btn small"><input type="file" accept="image/*" id="imgArq" hidden>Escolher imagem</label>${val?'<button type="button" class="btn small" id="imgTira">Tirar</button>':''}</div>`,'','Use um print ou foto do ícone (fica só no seu app).');
+    if(t==='date') return field(l,`<input name="${k}" type="date" value="${esc(val||'')}">`,'','Movimentos antes desta data não entram no saldo desta conta.');
     if(t==='int') return field(l,`<input name="${k}" type="number" min="1" max="31" value="${esc(val||'')}">`);
     return field(l,`<input name="${k}" value="${esc(val||'')}" ${k==='cat'?'list="dlCatM"':''}>`); };
   modal(`<button class="btn small x" data-close>✕</button><h2>${rec?'Editar':'Novo'} · ${esc(d.t)}</h2><div class="fgrid frm" id="cdF">${d.cols.map(inp).join('')}</div>${aba==='cats'?dl('dlCatM',categorias()):''}
@@ -5667,7 +5669,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.9.2';
+const APP_VER='1.9.3';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
