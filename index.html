@@ -1529,7 +1529,7 @@ const saldoPrevistoFim = () => STATE.saldoInicial + sum(STATE.lanc.filter(o=>o.a
    Prioridade: TIPO DE CONTA da linha → sua classificação no painel (por referente, depois por plano de contas) → TIPO da subcategoria na aba CATEGORIAS. */
 let CLASS = lsJSON('fin-class',{ref:{},plano:{}});
 function classOf(o,S){ return TIPOG(o.tipo) || CLASS.ref[nkey(o.plano)+'|'+nkey(o.ref)] || CLASS.plano[nkey(o.plano)] || (S||STATE).tiposSub[nkey(o.sub)] || 'Não classificado'; }
-function applyClass(S){ S.lanc.forEach(o=>{ o.tipoG = o.t==='D' ? classOf(o,S) : ''; o.searchTxt = norm([o.plano,o.ref,o.desc,o.descD,o.cat,o.sub,o.forma,o.status,o.obs,o.tipoG].join(' ')); }); }
+function applyClass(S){ S.lanc.forEach(o=>{ o.tipoG = o.t==='D' ? classOf(o,S) : (TIPOG(o.tipo) || (S||STATE).tiposSub[nkey(o.sub)] || ''); o.searchTxt = norm([o.plano,o.ref,o.desc,o.descD,o.cat,o.sub,o.forma,o.status,o.obs,o.tipoG].join(' ')); }); }
 /* ---------- Palavras-chave: identificam carro e categorias em textos livres (anotações de cartão, OBS, descrição) ---------- */
 const KW=[
   ['COMBUSTÍVEL','carro',/combust|gasolin|etanol|alcool|diesel|abastec|posto|shell|ipiranga|petrobras|br mania|\bgnv\b/],
@@ -5669,7 +5669,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.9.4';
+const APP_VER='1.9.6';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -6466,11 +6466,11 @@ function ftComprasTabela(){
   if(sp){ msel(sp,optsPes,FTF.pes,'pessoas','Todas as pessoas',()=>ftComprasTabela()); sp.hidden=optsPes.length<2&&!FTF.pes.size; }
   if(sc) msel(sc,optsCat,FTF.cat,'categorias','Todas as categorias',()=>ftComprasTabela());
   if(sr) sr.value=FTF.par;
-  const q=norm(FTF.q);
-  const rows=itens.filter(p=>(!q||norm([p.desc,p.sub,p.cat,p.ref,p.by].join(' ')).includes(q)) && (!FTF.pes.size||FTF.pes.has(nkey(p.by||'')||'_sem')) && (!FTF.cat.size||FTF.cat.has(ckey(p))) && (!FTF.par||(FTF.par==='v'?p.pn==='à vista':p.pn!=='à vista')) && (!FTF.ok||(FTF.ok==='s')===ftOkSet().has(ftOkKey(p))));
+  const q=norm(FTF.q||F.q||''); const qTopo=!FTF.q&&F.q;
+  const vq=valorBusca(FTF.q||F.q||''); const rows=itens.filter(p=>(!q||norm([p.desc,p.sub,p.cat,p.ref,p.by,p.obs].join(' ')).includes(q)||(vq&&(bateValor(p.vm,vq)||bateValor(p.valor,vq)))) && (!FTF.pes.size||FTF.pes.has(nkey(p.by||'')||'_sem')) && (!FTF.cat.size||FTF.cat.has(ckey(p))) && (!FTF.par||(FTF.par==='v'?p.pn==='à vista':p.pn!=='à vista')) && (!FTF.ok||(FTF.ok==='s')===ftOkSet().has(ftOkKey(p))));
   ftConfBarra(itens);
   const filt=rows.length!==itens.length, totR=sum(rows,p=>p.vm);
-  const cnt=$('#ftCnt'); if(cnt) cnt.textContent=filt?`${rows.length} de ${itens.length} · ${brl(totR)} de ${brl(FT.tot)}`:`${itens.length} item(ns) · ${brl(FT.tot)}`;
+  const cnt=$('#ftCnt'); if(cnt) cnt.textContent=(filt?`${rows.length} de ${itens.length} · ${brl(totR)} de ${brl(FT.tot)}`:`${itens.length} item(ns) · ${brl(FT.tot)}`)+(qTopo?` · busca do topo: “${F.q}”`:'');
   const lf=$('#ftLimpaF'); if(lf) lf.hidden=!filt;
   table('tFt',[{h:'✓',v:p=>ftOkSet().has(ftOkKey(p))?1:0,html:p=>`<input type="checkbox" class="ft-ok" data-fok="${esc(ftOkKey(p))}" ${ftOkSet().has(ftOkKey(p))?'checked':''} title="Marcar como conferido na fatura do banco" aria-label="Conferido">`},{h:'Data',v:p=>parseISO(p.data),f:v=>v?fmtDateS(v):''},{h:'Lançamento',v:p=>p.desc,html:p=>`<b>${esc(p.desc||'—')}</b>${p.by?`<br><span class="note">${esc(p.by)}</span>`:''}`},{h:'Categoria',v:p=>p.sub||p.cat||p.ref},{h:'Parcela',v:p=>p.pn},{h:'Valor',v:p=>p.vm,num:1,f:brl}],rows,{onClick:p=>editarCompra(p.id),empty:filt?'Nenhuma compra com esses filtros.':'Nenhuma compra nesta fatura.',foot:(col,i)=>i===1?(filt?'Total filtrado':'Total'):col.h==='Valor'?brl(filt?totR:FT.tot):''});
   ftOkPintar();
