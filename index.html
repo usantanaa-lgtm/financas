@@ -983,6 +983,24 @@ table.mini td{padding:4px 8px;border-bottom:1px solid var(--grid);font-size:12.5
 .anx-th img{width:100%;height:100%;object-fit:cover}
 .anx-pdf{flex-direction:column;font-size:20px;line-height:1;color:var(--crit,#c0392b)}
 .anx-pdf span{font-size:10px;font-weight:700;margin-top:2px}
+
+/* v1.9.9 trazer do lançado */
+.pd-l{max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:10px}
+.pd-i{display:grid;grid-template-columns:22px minmax(140px,1.4fr) 110px 130px minmax(140px,1fr);gap:10px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--grid);font-size:13px;cursor:pointer}
+.pd-i:last-child{border-bottom:0}
+.pd-i input{width:16px;height:16px;margin:0}
+.pd-i .num{text-align:right;font-variant-numeric:tabular-nums}
+.pd-h{position:sticky;top:0;background:var(--surface-2);font-weight:600;font-size:12px;color:var(--muted)}
+@media (max-width:760px){ .pd-i{grid-template-columns:22px 1fr auto} .pd-i span:nth-child(3),.pd-i span:nth-child(5){display:none} }
+
+/* v2.0.0 */
+.sg-v{width:100%;height:32px;box-sizing:border-box;padding:0 8px;border:1px solid var(--border);border-radius:7px;text-align:right;font:inherit;font-size:13px;background:var(--surface);color:var(--ink)}
+#modalRoot table:has(.sg-v){table-layout:fixed;width:100%}
+#modalRoot table:has(.sg-v) td:nth-child(1){width:28px}
+#modalRoot table:has(.sg-v) td:nth-child(3){width:220px}
+#modalRoot table:has(.sg-v) td:nth-child(4){width:190px}
+#modalRoot table:has(.sg-v) td:nth-child(5){width:150px}
+@media (max-width:760px){ #modalRoot table:has(.sg-v) td:nth-child(4){display:none} #modalRoot table:has(.sg-v) td:nth-child(3){width:130px} #modalRoot table:has(.sg-v) td:nth-child(5){width:100px} }
 </style>
 <script src="config.js"></script>
 </head>
@@ -5528,22 +5546,24 @@ function plBase0(ano){
 }
 const plEhLazer = nome => /lazer|viage|passeio|restaur|divers|cinema|show/.test(norm(nome));
 function plSugestoes(base){ const RB=realBase(base), nb=mesesComDadoAno(base);
-  const ag=t=>{ const m=new Map(); RB.filter(x=>x.t===t).forEach(x=>{ const k=nkey(x.cat); const e=m.get(k)||{nome:x.cat,v:0,t}; e.v+=x.v; m.set(k,e); }); return [...m.values()].filter(e=>e.v>0.5).sort((a,b)=>b.v-a.v); };
+  const ag=t=>{ const m=new Map(); RB.filter(x=>x.t===t).forEach(x=>{ const k=nkey(x.cat); const e=m.get(k)||{nome:x.cat,v:0,t,mm:Array(12).fill(0)}; e.v+=x.v; if(x.mes>=1&&x.mes<=12) e.mm[x.mes-1]+=x.v; m.set(k,e); }); return [...m.values()].filter(e=>e.v>0.5).map(e=>{ let u=-1; for(let i=11;i>=0;i--){ if(Math.abs(e.mm[i])>0.004){ u=i; break; } } e.ult=u>=0?Math.round(e.mm[u]*100)/100:0; e.ultM=u; return e; }).sort((a,b)=>b.v-a.v); };
   return {R:ag('R'), D:ag('D'), nb}; }
 /* escolher, categoria por categoria, o que entra no plano */
 function plEscolher(ano, base){
   const S=plSugestoes(base); const ja=new Set(plLive(ano).map(p=>p.g+'|'+nkey(p.nome)));
   const bloco=(t,tit)=>!S[t].length?'':`<h4>${tit}</h4><div class="fbtns"><button class="btn small ghost" data-mk="${t}" data-on="1">Marcar todas</button> <button class="btn small ghost" data-mk="${t}" data-on="0">Desmarcar todas</button></div>
-    <div class="twrap short" style="max-height:38vh"><table><tbody>${S[t].map((e,i)=>`<tr><td style="width:28px"><input type="checkbox" data-sg="${t}" data-i="${i}"></td><td>${esc(e.nome)}${t==='D'&&plEhLazer(e.nome)?' <span class="note">(vai para Lazer)</span>':''}</td><td class="num">${brl(e.v/S.nb)}/mês</td><td class="num note">${brl(e.v)} em ${base}</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="twrap short" style="max-height:38vh"><table><tbody>${S[t].map((e,i)=>`<tr><td style="width:28px"><input type="checkbox" data-sg="${t}" data-i="${i}"></td><td>${esc(e.nome)}${t==='D'&&plEhLazer(e.nome)?' <span class="note">(vai para Lazer)</span>':''}</td><td class="num note">média ${brl(e.v/S.nb)}/mês${e.ultM>=0?`<br>último (${MESES_C[e.ultM]}): <a href="#" data-ult="${t}|${i}" title="Usar este valor">${brl(e.ult)}</a>`:''}</td><td class="num note">${brl(e.v)} em ${base}</td><td style="width:150px"><input class="sg-v" data-sv="${t}|${i}" inputmode="decimal" value="${esc(fmtNumBR(r10(e.v/S.nb)))}" aria-label="Valor por mês em ${ano}" title="Valor por mês em ${ano} — pode mudar"></td></tr>`).join('')}</tbody></table></div>`;
   modal(`<button class="btn small x" data-close>✕</button><h2>O que trazer de ${base} para ${ano}?</h2>
-    <p class="note">Marque só o que faz sentido planejar. O que não marcar fica de fora — dá para incluir depois com “+ Incluir”. Valores sugeridos: média por mês de ${base} (${S.nb} ${S.nb>1?'meses':'mês'}), arredondada.</p>
+    <p class="note">Marque só o que faz sentido planejar. O que não marcar fica de fora — dá para incluir depois com “+ Incluir”. Na última coluna vem a média por mês de ${base} (${S.nb} ${S.nb>1?'meses':'mês'}) — <b>digite outro valor</b> se mudou (ex.: prestação que subiu) ou toque no valor do <b>último mês</b> para usá-lo.</p>
     ${bloco('R','💰 Receitas')}${bloco('D','🧾 Despesas por categoria')}${!S.R.length&&!S.D.length?'<div class="infobox">Não há lançamentos em '+base+'. Use “Começar em branco”.</div>':''}
     <div class="fbtns"><span class="mini" id="sgN"></span><button class="btn primary" id="sgOk">Montar o plano</button></div>`, root=>{
     const cnt=()=>{ $('#sgN').textContent=root.querySelectorAll('[data-sg]:checked').length+' marcada(s)'; };
     root.querySelectorAll('[data-sg]').forEach(c=>c.onchange=cnt); cnt();
+    root.querySelectorAll('[data-sv]').forEach(inp=>{ inp.oninput=()=>{ const [t,i]=inp.dataset.sv.split('|'); const cb=root.querySelector(`[data-sg="${t}"][data-i="${i}"]`); if(cb&&!cb.checked){ cb.checked=true; cnt(); } }; inp.onfocus=()=>setTimeout(()=>inp.select(),0); });
+    root.querySelectorAll('[data-ult]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const [t,i]=a.dataset.ult.split('|'); const inp=root.querySelector(`[data-sv="${t}|${i}"]`); inp.value=fmtNumBR(S[t][+i].ult); inp.dispatchEvent(new Event('input')); });
     root.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{ root.querySelectorAll(`[data-sg="${b.dataset.mk}"]`).forEach(c=>c.checked=b.dataset.on==='1'); cnt(); });
-    $('#sgOk').onclick=async()=>{ const sel=[...root.querySelectorAll('[data-sg]:checked')].map(c=>S[c.dataset.sg][+c.dataset.i]);
-      sel.forEach(e=>{ const g=e.t==='R'?'R':(plEhLazer(e.nome)?'L':'D'); if(ja.has(g+'|'+nkey(e.nome))) return; put('planos',{ano,g,nome:e.nome,meses:Array(12).fill(r10(e.v/S.nb)),obs:''}); });
+    $('#sgOk').onclick=async()=>{ const sel=[...root.querySelectorAll('[data-sg]:checked')].map(c=>{ const e=S[c.dataset.sg][+c.dataset.i]; const inp=root.querySelector(`[data-sv="${c.dataset.sg}|${c.dataset.i}"]`); return Object.assign({},e,{vm:inp?Math.round(numBR(inp.value)*100)/100:r10(e.v/S.nb)}); });
+      sel.forEach(e=>{ const g=e.t==='R'?'R':(plEhLazer(e.nome)?'L':'D'); if(ja.has(g+'|'+nkey(e.nome))) return; put('planos',{ano,g,nome:e.nome,meses:Array(12).fill(e.vm),obs:''}); });
       plBase0(ano); closeModal(); await plSalvarTudo(sel.length?'Plano montado com '+sel.length+' linha(s) — agora ajustem os valores ✓':'Plano criado — incluam as linhas ✓'); };
   });
 }
@@ -5669,7 +5689,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='1.9.8';
+const APP_VER='2.0.0';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7105,6 +7125,30 @@ var ECF=null;
     grid.appendChild(c);
     table('tPlF',[{h:'Linha do plano',v:x=>x.p.nome,html:x=>`${PL_G[x.p.g][0]} ${esc(x.p.nome)}`},{h:'Planejado no ano',v:x=>x.pl,num:1,f:brl},{h:'Já lançado',v:x=>x.la,num:1,f:brl},{h:'Falta lançar / sobra',v:x=>x.d,num:1,html:x=>{ const d=x.pl-x.la; return x.p.g==='R'?(d>0.5?`<span class="note">faltam ${brl(d)} de receita</span>`:'<span class="st-good">✓ tudo lançado</span>'):(d>=-0.5?`<span class="note">${brl(d)} ainda livre</span>`:`<span class="st-crit">passou ${brl(-d)}</span>`); }}],L,{sort:1,dir:-1,empty:'Nada no plano ainda.',foot:(col,i)=>i===0?'Total (receitas − saídas)':col.h==='Planejado no ano'?brl(sum(L,x=>x.p.g==='R'?x.pl:-x.pl)):col.h==='Já lançado'?brl(sum(L,x=>x.p.g==='R'?x.la:-x.la)):''});
     if(F.length) table('tPlF2',[{h:'',v:x=>x.g,html:x=>x.g==='R'?'💰 Receita':'🧾 Despesa'},{h:'Categoria',v:x=>x.cat},{h:'Lançado no ano',v:x=>x.v,num:1,f:brl}],F,{sort:2,dir:-1});
+  }catch(e){ console.warn(e); } };
+  const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
+
+/* ===== v1.9.9: montar/completar o plano com o que já está lançado no ano ===== */
+function plDoLancado(ano){
+  const m=new Map(); realPorCat(ano).forEach(x=>{ const g=x.t==='R'?'R':(/lazer|viage|passeio|festa|celebra/.test(norm(x.cat))?'L':'D'); const k=g+'|'+nkey(x.cat); let e=m.get(k); if(!e){ e={g,nome:x.cat,meses:Array(12).fill(0)}; m.set(k,e); } if(x.mes>=1&&x.mes<=12) e.meses[x.mes-1]+=x.v; });
+  const L=[...m.values()].map(e=>Object.assign(e,{meses:e.meses.map(v=>Math.round(v*100)/100),tot:sum(e.meses,v=>v)})).filter(e=>Math.abs(e.tot)>0.004).sort((a,b)=>a.g.localeCompare(b.g)||b.tot-a.tot);
+  const P=plLive(ano); const ex=e=>P.find(p=>p.g===e.g&&nkey(p.nome)===nkey(e.nome));
+  if(!L.length){ toast(`Ainda não há nada lançado para ${ano}`); return; }
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">📥 Trazer do que já está lançado em ${ano}</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+   <p class="note">Cada categoria vira uma linha do plano com os valores <b>mês a mês</b> do que já está lançado (receitas, despesas e compras nos cartões). Depois vocês ajustam à vontade.</p>
+   <div class="pd-l"><label class="pd-i pd-h"><input type="checkbox" id="pdTodos" checked><span>Categoria</span><span>Grupo</span><span class="num">Lançado no ano</span><span>No plano</span></label>
+   ${L.map((e,i)=>`<label class="pd-i"><input type="checkbox" data-pd="${i}" ${ex(e)?'':'checked'}><span>${esc(e.nome)}</span><span>${PL_G[e.g][0]} ${PL_G[e.g][1].split(' ')[0]}</span><span class="num">${brl(e.tot)}</span><span class="note">${ex(e)?'já existe — marque para substituir':'nova linha'}</span></label>`).join('')}</div>
+   <div class="fbtns" style="margin-top:12px"><button class="btn primary" id="pdOk">Trazer as marcadas</button><button class="btn" data-close>Cancelar</button></div>`, root=>{
+    root.querySelector('#pdTodos').onchange=e=>root.querySelectorAll('[data-pd]').forEach(c=>c.checked=e.target.checked);
+    root.querySelector('#pdOk').onclick=async()=>{ const sel=[...root.querySelectorAll('[data-pd]:checked')].map(c=>L[+c.dataset.pd]); if(!sel.length){ toast('Marque ao menos uma categoria'); return; }
+      sel.forEach(e=>{ const o=ex(e); if(o) put('planos',Object.assign({},o,{meses:e.meses.slice()})); else put('planos',{ano,g:e.g,nome:e.nome,meses:e.meses.slice(),obs:'trazido dos lançamentos'}); });
+      closeModal(); await plSalvarTudo(`${sel.length} linha(s) trazida(s) dos lançamentos ✓`); };
+  });
+}
+{ const _rpl2=renderPlanejar; renderPlanejar=function(v){ _rpl2.apply(this,arguments); try{
+    if(v.querySelector('#plDoLanc')) return; const b=document.createElement('button'); b.className='btn'; b.id='plDoLanc'; b.textContent=`📥 Trazer do que já está lançado em ${PL.ano}`; b.onclick=()=>plDoLancado(PL.ano);
+    const g=v.querySelector('#plGerar'); if(g){ g.after(b); b.style.marginLeft='6px'; return; }
+    const head=v.querySelector('.mini'); if(head){ const w=document.createElement('div'); w.className='fbtns'; w.style.margin='0 0 10px'; w.appendChild(b); const r=v.querySelector('#plResumo'); if(r) r.before(w); }
   }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
 </script>
