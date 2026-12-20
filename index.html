@@ -5505,7 +5505,7 @@ function renderPlanejar(v){
   v.querySelectorAll('[data-plmes]').forEach(b=>b.onclick=()=>plMeses(byId('planos',b.dataset.plmes), baseCat, nb));
   v.querySelectorAll('[data-pldel]').forEach(b=>b.onclick=async()=>{ if(!confirm('Tirar esta linha do plano?')) return; del('planos',b.dataset.pldel); await plSalvarTudo('Linha removida'); });
   v.querySelectorAll('[data-pladd]').forEach(b=>b.onclick=async()=>{ const g=b.dataset.pladd; const nome=prompt(g==='G'?'Nome do objetivo (ex.: Reserva de emergência, Trocar de carro):':g==='L'?'Nome (ex.: Viagem de férias, Passeios, Restaurantes):':g==='R'?'Nome da receita (ex.: Salário Ulisses, 13º):':'Nome da categoria:'); if(!nome||!nome.trim()) return; put('planos',{ano:PL.ano,g,nome:nome.trim(),meses:Array(12).fill(0),obs:''}); await plSalvarTudo('Linha incluída ✓'); });
-  v.querySelectorAll('[data-plsug]').forEach(b=>b.onclick=async()=>{ const p=byId('planos',b.dataset.plsug); const base=baseCat(p.g==='R'?'R':'D',p.nome)/nb; put('planos',Object.assign({},p,{meses:Array(12).fill(r10(base))})); await plSalvarTudo(); });
+  v.querySelectorAll('[data-plsug]').forEach(b=>b.onclick=async()=>{ const p=byId('planos',b.dataset.plsug); const base=baseCat(p.g==='R'?'R':'D',p.nome,p.campo)/nb; put('planos',Object.assign({},p,{meses:Array(12).fill(r10(base))})); await plSalvarTudo(); });
 }
 /* resumo (indicadores, gráfico, totais, acompanhamento) — atualizado sem redesenhar a tela inteira */
 function plResumo(){
@@ -5535,12 +5535,12 @@ function plTabela(g, linhas, baseCat, nb){
   const lin=linhas.slice().sort((a,b)=>somaM(b.meses)-somaM(a.meses));
   const comBase = g==='R'||g==='D';
   return `<div class="twrap"><table class="pl-t"><thead><tr><th>${g==='D'?'Categoria':g==='G'?'Objetivo':'Linha'}</th>${comBase?`<th class="num">Média/mês em ${PL.base}</th>`:''}<th class="num">Por mês</th><th class="num">No ano</th><th></th></tr></thead><tbody>
-    ${lin.map(p=>{ const m=p.meses||Array(12).fill(0); const igual=m.every(x=>Math.abs((+x||0)-(+m[0]||0))<0.005); const b=comBase?baseCat(g==='R'?'R':'D',p.nome)/nb:0;
+    ${lin.map(p=>{ const m=p.meses||Array(12).fill(0); const igual=m.every(x=>Math.abs((+x||0)-(+m[0]||0))<0.005); const b=comBase?baseCat(g==='R'?'R':'D',p.nome,p.campo)/nb:0;
       return `<tr><td style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-plck="${g}" value="${p.id}" title="Marcar para tirar várias de uma vez"><input class="pl-nome" data-pln="${p.id}" value="${esc(p.nome)}"></td>${comBase?`<td class="num note">${b?brl(b):'—'}${b&&Math.abs(b-(+m[0]||0))>5&&igual?` <button class="btn small ghost" data-plsug="${p.id}" title="Usar a média de ${PL.base}">↺</button>`:''}</td>`:''}
         <td class="num"><input class="pl-v" inputmode="decimal" data-plm="${p.id}" value="${igual?esc(fmtNumBR(m[0])):''}" placeholder="${igual?'0,00':'varia'}"></td>
         <td class="num"><b data-pltot="${p.id}">${brl(somaM(m))}</b></td>
         <td style="white-space:nowrap"><button class="btn small" data-plmes="${p.id}" title="Valores diferentes por mês (ex.: viagem em julho, IPVA em janeiro)">✏️ mês a mês</button> <button class="btn small ghost" data-pldel="${p.id}" title="Tirar do plano">🗑</button></td></tr>`; }).join('')||`<tr><td colspan="5" class="note">Nenhuma linha ainda.</td></tr>`}
-    </tbody><tfoot><tr><td>Total</td>${comBase?`<td class="num">${brl(sum(lin,p=>baseCat(g==='R'?'R':'D',p.nome)/nb))}</td>`:''}<td class="num" data-plfm="${g}">${brl(sum(lin,p=>somaM(p.meses))/12)}</td><td class="num" data-plfa="${g}">${brl(sum(lin,p=>somaM(p.meses)))}</td><td></td></tr></tfoot></table></div>
+    </tbody><tfoot><tr><td>Total</td>${comBase?`<td class="num">${brl(sum(lin,p=>baseCat(g==='R'?'R':'D',p.nome,p.campo)/nb))}</td>`:''}<td class="num" data-plfm="${g}">${brl(sum(lin,p=>somaM(p.meses))/12)}</td><td class="num" data-plfa="${g}">${brl(sum(lin,p=>somaM(p.meses)))}</td><td></td></tr></tfoot></table></div>
     <div class="fbtns">${lin.length?`<button class="btn small ghost" data-plsel="${g}">🗑 Tirar marcadas</button> `:''}<button class="btn small" data-pladd="${g}">+ Incluir ${g==='D'?'categoria':g==='G'?'objetivo':'linha'}</button></div>`;
 }
 function plBase0(ano){
@@ -5580,7 +5580,7 @@ function plGerar(ano, base){
 }
 function plMeses(p, baseCat, nb){
   const m=(p.meses||Array(12).fill(0)).slice();
-  const RB=realBase(PL.base).filter(x=>(p.g==='R'?x.t==='R':x.t==='D')&&nkey(x.cat)===nkey(p.nome));
+  const RB=(p.campo&&p.campo!=='auto')?plItens(PL.base).filter(x=>x.mes<=mesesComDadoAno(PL.base)&&(p.g==='R'?x.t==='R':x.t==='D')&&nkey(plValorCampo(x,p.campo))===nkey(p.nome)).map(x=>({t:x.t,cat:p.nome,sub:x.sub||x.desc,mes:x.mes,v:x.v})):realBase(PL.base).filter(x=>(p.g==='R'?x.t==='R':x.t==='D')&&nkey(x.cat)===nkey(p.nome));
   const subs=agg(RB,x=>x.sub||'(sem subcategoria)',x=>x.v).slice(0,10);
   modal(`<button class="btn small x" data-close>✕</button><h2>${esc(p.nome)} · ${PL.ano}</h2><p class="note">Valor de cada mês. Use para gastos que não são iguais todo mês (IPVA, matrícula, viagem, 13º).</p>
     <div class="fgrid fg4 frm" id="plMs">${MESES_C.map((x,i)=>field(cap1(MESES_LONG[i]),`<input inputmode="decimal" data-i="${i}" value="${esc(fmtNumBR(m[i]))}" placeholder="0,00">`)).join('')}</div>
@@ -5692,7 +5692,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.1';
+const APP_VER='2.0.2';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7120,14 +7120,18 @@ var ECF=null;
     const rf=plRealizado(PL.ano); const usados={R:new Set(),D:new Set()};
     const L=P.filter(p=>p.g!=='G').map(p=>{ const r=rf(p.g,p.nome,p.campo); usados[p.g==='R'?'R':'D'].add(nkey(p.nome)); const pl=sum(p.meses,x=>+x||0), la=sum(r,x=>x); return {p,pl,la,d:la-pl}; });
     // o que já está lançado no ano e não tem linha no plano
-    const fora=new Map(); plItens(PL.ano).forEach(x=>{ const g=x.t; if(P.some(p=>p.g!=='G'&&(g==='R'?p.g==='R':p.g!=='R')&&nkey(plValorCampo(x,p.campo||'auto'))===nkey(p.nome))) return; const cat=plValorCampo(x,'auto'); const k=g+'|'+nkey(cat); fora.set(k,{g,cat,v:(fora.get(k)||{v:0}).v+x.v}); });
+    const campoDom=t=>{ const c=new Map(); P.filter(p=>t==='R'?p.g==='R':(p.g==='D'||p.g==='L')).forEach(p=>{ const k=p.campo||'auto'; c.set(k,(c.get(k)||0)+1); }); return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]||'auto'; };
+    const CD={R:campoDom('R'),D:campoDom('D')};
+    const fora=new Map(); plItens(PL.ano).forEach(x=>{ const g=x.t; if(P.some(p=>p.g!=='G'&&(g==='R'?p.g==='R':p.g!=='R')&&nkey(plValorCampo(x,p.campo||'auto'))===nkey(p.nome))) return; const cat=plValorCampo(x,CD[g]); const k=g+'|'+nkey(cat); const e=fora.get(k)||{g,cat,campo:CD[g],v:0,mm:Array(12).fill(0),cc:0,n:0}; e.v+=x.v; e.n++; if(x.mes>=1&&x.mes<=12) e.mm[x.mes-1]+=x.v; fora.set(k,e); });
     const F=[...fora.values()].sort((a,b)=>b.v-a.v);
     const grid=v.querySelector('.grid'); if(!grid) return;
     const c=document.createElement('div'); c.className='card c12';
-    c.innerHTML=`<h3>Planejado × já lançado em ${PL.ano}</h3><div class="sub">Tudo o que já está lançado para ${PL.ano} — receitas, despesas e compras nos cartões, pagas ou não — comparado com o plano do ano inteiro.</div><div class="twrap"><table id="tPlF"></table></div>${F.length?`<h4 style="margin:14px 0 6px">Já lançado, mas sem linha no plano (${F.length})</h4><div class="twrap short"><table id="tPlF2"></table></div>`:''}`;
+    c.innerHTML=`<h3>Planejado × já lançado em ${PL.ano}</h3><div class="sub">Tudo o que já está lançado para ${PL.ano} — receitas, despesas e compras nos cartões, pagas ou não — comparado com o plano do ano inteiro.</div><div class="twrap"><table id="tPlF"></table></div>${F.length?`<h4 style="margin:14px 0 4px">Já lançado, mas sem linha no plano (${F.length})</h4><p class="note" style="margin:0 0 6px">Lançamentos e parcelas de cartão de ${PL.ano} que não caem em nenhuma linha acima. Agrupados do mesmo jeito que o seu plano (por ${plNomeCampo(CD.D)}). Inclua no plano ou deixe de fora — “Cartão · …” é compra no cartão sem categoria.</p><div class="twrap short"><table id="tPlF2"></table></div>`:''}`;
     grid.appendChild(c);
     table('tPlF',[{h:'Linha do plano',v:x=>x.p.nome,html:x=>`${PL_G[x.p.g][0]} ${esc(x.p.nome)}`},{h:'Planejado no ano',v:x=>x.pl,num:1,f:brl},{h:'Já lançado',v:x=>x.la,num:1,f:brl},{h:'Falta lançar / sobra',v:x=>x.d,num:1,html:x=>{ const d=x.pl-x.la; return x.p.g==='R'?(d>0.5?`<span class="note">faltam ${brl(d)} de receita</span>`:'<span class="st-good">✓ tudo lançado</span>'):(d>=-0.5?`<span class="note">${brl(d)} ainda livre</span>`:`<span class="st-crit">passou ${brl(-d)}</span>`); }}],L,{sort:1,dir:-1,empty:'Nada no plano ainda.',foot:(col,i)=>i===0?'Total (receitas − saídas)':col.h==='Planejado no ano'?brl(sum(L,x=>x.p.g==='R'?x.pl:-x.pl)):col.h==='Já lançado'?brl(sum(L,x=>x.p.g==='R'?x.la:-x.la)):''});
-    if(F.length) table('tPlF2',[{h:'',v:x=>x.g,html:x=>x.g==='R'?'💰 Receita':'🧾 Despesa'},{h:'Categoria',v:x=>x.cat},{h:'Lançado no ano',v:x=>x.v,num:1,f:brl}],F,{sort:2,dir:-1});
+    const nomeCampo=plNomeCampo;
+    if(F.length){ table('tPlF2',[{h:'',v:x=>x.g,html:x=>x.g==='R'?'💰 Receita':'🧾 Despesa'},{h:'O que é',v:x=>x.cat,html:x=>`<b>${esc(x.cat)}</b><span class="sub2">por ${esc(nomeCampo(x.campo))} · ${x.n} lançamento(s)/parcela(s)</span>`},{h:'Lançado no ano',v:x=>x.v,num:1,f:brl},{h:'',v:()=>0,html:(x)=>`<button class="btn small" data-plinc="${esc(x.g+'|'+nkey(x.cat))}">+ Incluir no plano</button>`}],F,{sort:2,dir:-1});
+      c.querySelectorAll('[data-plinc]').forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const x=F.find(f=>f.g+'|'+nkey(f.cat)===b.dataset.plinc); if(!x) return; const rec={ano:PL.ano,g:x.g==='R'?'R':(plEhLazer(x.cat)?'L':'D'),nome:x.cat,meses:x.mm.map(v=>Math.round(v*100)/100),obs:'trazido dos lançamentos'}; if(x.campo&&x.campo!=='auto') rec.campo=x.campo; put('planos',rec); await plSalvarTudo('Linha incluída no plano ✓'); }); }
   }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
 
@@ -7213,6 +7217,12 @@ plDoLancado=function(ano){
       closeModal(); await plSalvarTudo(`${sel.length} linha(s) trazida(s) dos lançamentos ✓`); };
   });
 };
+
+function plNomeCampo(c){ if(!c||c==='auto') return 'categoria'; return (PL_CAMPOS.find(x=>x[0]===c)||[,'categoria'])[1].replace(/ \(.*\)/,'').toLowerCase(); }
+
+{ const _mb=mapaBase; mapaBase=function(RB){ const f=_mb(RB); const cache={}; return (t,nome,campo)=>{ if(!campo||campo==='auto') return f(t,nome);
+    const ck=t+'|'+campo; if(!cache[ck]){ const lim=mesesComDadoAno(PL.base); const m=new Map(); plItens(PL.base).filter(x=>x.t===t&&x.mes<=lim).forEach(x=>{ const k=nkey(plValorCampo(x,campo)); m.set(k,(m.get(k)||0)+x.v); }); cache[ck]=m; }
+    return cache[ck].get(nkey(nome))||0; }; }; }
 </script>
 </body>
 </html>
