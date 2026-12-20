@@ -5541,13 +5541,13 @@ async function plSalvarTudo(msg){ DB.alterado=nowMs(); await saveLocal(true); if
 function plTabela(g, linhas, baseCat, nb){
   const lin=linhas.slice().sort((a,b)=>somaM(b.meses)-somaM(a.meses));
   const comBase = g==='R'||g==='D';
-  return `<div class="twrap"><table class="pl-t"><thead><tr><th>${g==='D'?'Categoria':g==='G'?'Objetivo':'Linha'}</th>${comBase?`<th class="num">Média/mês em ${PL.base}</th>`:''}<th class="num">Por mês</th><th class="num">No ano</th><th></th></tr></thead><tbody>
-    ${lin.map(p=>{ const m=p.meses||Array(12).fill(0); const igual=m.every(x=>Math.abs((+x||0)-(+m[0]||0))<0.005); const b=comBase?plBaseVal(baseCat,p)/nb:0;
-      return `<tr><td style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-plck="${g}" value="${p.id}" title="Marcar para tirar várias de uma vez"><input class="pl-nome" data-pln="${p.id}" value="${esc(p.nome)}"></td>${comBase?`<td class="num note">${b?brl(b)+(p.base?` <a href="#" class="pl-lig" data-pllig="${p.id}" title="Ligado a “${esc(p.base.nome)}” de ${PL.base} — trocar">🔗</a>`:''):`<a href="#" class="pl-lig" data-pllig="${p.id}" title="Achar o equivalente em ${PL.base}">🔗 achar em ${PL.base}</a>`}${b&&Math.abs(b-(+m[0]||0))>5&&igual?` <button class="btn small ghost" data-plsug="${p.id}" title="Usar a média de ${PL.base}">↺</button>`:''}</td>`:''}
+  return `<div class="twrap"><table class="pl-t"><thead><tr><th>${g==='D'?'Categoria':g==='G'?'Objetivo':'Linha'}</th>${comBase?`<th class="num">Média/mês</th>`:''}<th class="num">Por mês</th><th class="num">No ano</th><th></th></tr></thead><tbody>
+    ${lin.map(p=>{ const m=p.meses||Array(12).fill(0); const igual=m.every(x=>Math.abs((+x||0)-(+m[0]||0))<0.005); const b=comBase?sum(m,x=>+x||0)/12:0;
+      return `<tr><td style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-plck="${g}" value="${p.id}" title="Marcar para tirar várias de uma vez"><input class="pl-nome" data-pln="${p.id}" value="${esc(p.nome)}"></td>${comBase?`<td class="num note">${brl(b)}</td>`:''}
         <td class="num"><input class="pl-v" inputmode="decimal" data-plm="${p.id}" value="${igual?esc(fmtNumBR(m[0])):''}" placeholder="${igual?'0,00':'varia'}"></td>
         <td class="num"><b data-pltot="${p.id}">${brl(somaM(m))}</b></td>
         <td style="white-space:nowrap"><button class="btn small" data-plmes="${p.id}" title="Valores diferentes por mês (ex.: viagem em julho, IPVA em janeiro)">✏️ mês a mês</button> <button class="btn small ghost" data-pldel="${p.id}" title="Tirar do plano">🗑</button></td></tr>`; }).join('')||`<tr><td colspan="5" class="note">Nenhuma linha ainda.</td></tr>`}
-    </tbody><tfoot><tr><td>Total</td>${comBase?`<td class="num">${brl(sum(lin,p=>plBaseVal(baseCat,p)/nb))}</td>`:''}<td class="num" data-plfm="${g}">${brl(sum(lin,p=>somaM(p.meses))/12)}</td><td class="num" data-plfa="${g}">${brl(sum(lin,p=>somaM(p.meses)))}</td><td></td></tr></tfoot></table></div>
+    </tbody><tfoot><tr><td>Total</td>${comBase?`<td class="num">${brl(sum(lin,p=>sum(p.meses||[],x=>+x||0)/12))}</td>`:''}<td class="num" data-plfm="${g}">${brl(sum(lin,p=>somaM(p.meses))/12)}</td><td class="num" data-plfa="${g}">${brl(sum(lin,p=>somaM(p.meses)))}</td><td></td></tr></tfoot></table></div>
     <div class="fbtns">${lin.length?`<button class="btn small ghost" data-plsel="${g}">🗑 Tirar marcadas</button> `:''}<button class="btn small" data-pladd="${g}">+ Incluir ${g==='D'?'categoria':g==='G'?'objetivo':'linha'}</button></div>`;
 }
 function plBase0(ano){
@@ -5699,7 +5699,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.4';
+const APP_VER='2.0.5';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
