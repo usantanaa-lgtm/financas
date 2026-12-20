@@ -5699,7 +5699,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.6';
+const APP_VER='2.0.7';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7129,7 +7129,7 @@ var ECF=null;
     // o que já está lançado no ano e não tem linha no plano
     const campoDom=t=>{ const c=new Map(); P.filter(p=>t==='R'?p.g==='R':(p.g==='D'||p.g==='L')).forEach(p=>{ const k=plCampo(p)||'auto'; c.set(k,(c.get(k)||0)+1); }); return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]||'auto'; };
     const CD={R:campoDom('R'),D:campoDom('D')};
-    const fora=new Map(); plItens(PL.ano).forEach(x=>{ const g=x.t; if(P.some(p=>p.g!=='G'&&(g==='R'?p.g==='R':p.g!=='R')&&nkey(plValorCampo(x,plCampo(p)||'auto'))===nkey(p.nome))) return; const cat=plValorCampo(x,CD[g]); const k=g+'|'+nkey(cat); const e=fora.get(k)||{g,cat,campo:CD[g],v:0,mm:Array(12).fill(0),cc:0,n:0}; e.v+=x.v; e.n++; if(x.mes>=1&&x.mes<=12) e.mm[x.mes-1]+=x.v; fora.set(k,e); });
+    const fora=new Map(); plItens(PL.ano).forEach(x=>{ const g=x.t; if(P.some(p=>p.g!=='G'&&(g==='R'?p.g==='R':p.g!=='R')&&nkey(plValorCampo(x,plCampo(p)||'auto'))===nkey(p.nome))) return; const cat=plValorCampo(x,CD[g]); const k=g+'|'+nkey(cat); const e=fora.get(k)||{g,cat,campo:CD[g],v:0,mm:Array(12).fill(0),cc:0,n:0,dica:null}; if(!e.dica){ const ln=P.find(p=>p.g!=='G'&&(g==='R'?p.g==='R':p.g!=='R')&&['auto','cat','sub','desc','ref','plano'].some(f=>nkey(plValorCampo(x,f))===nkey(p.nome))); if(ln) e.dica=ln; } e.v+=x.v; e.n++; if(x.mes>=1&&x.mes<=12) e.mm[x.mes-1]+=x.v; fora.set(k,e); });
     const F=[...fora.values()].sort((a,b)=>b.v-a.v);
     const grid=v.querySelector('.grid'); if(!grid) return;
     const c=document.createElement('div'); c.className='card c12';
@@ -7137,7 +7137,7 @@ var ECF=null;
     grid.appendChild(c);
     table('tPlF',[{h:'Linha do plano',v:x=>x.p.nome,html:x=>`${PL_G[x.p.g][0]} ${esc(x.p.nome)}`},{h:'Planejado no ano',v:x=>x.pl,num:1,f:brl},{h:'Já lançado',v:x=>x.la,num:1,f:brl},{h:'Falta lançar / sobra',v:x=>x.d,num:1,html:x=>{ const d=x.pl-x.la; return x.p.g==='R'?(d>0.5?`<span class="note">faltam ${brl(d)} de receita</span>`:'<span class="st-good">✓ tudo lançado</span>'):(d>=-0.5?`<span class="note">${brl(d)} ainda livre</span>`:`<span class="st-crit">passou ${brl(-d)}</span>`); }}],L,{sort:1,dir:-1,empty:'Nada no plano ainda.',foot:(col,i)=>i===0?'Total (receitas − saídas)':col.h==='Planejado no ano'?brl(sum(L,x=>x.p.g==='R'?x.pl:-x.pl)):col.h==='Já lançado'?brl(sum(L,x=>x.p.g==='R'?x.la:-x.la)):''});
     const nomeCampo=plNomeCampo;
-    if(F.length){ table('tPlF2',[{h:'',v:x=>x.g,html:x=>x.g==='R'?'💰 Receita':'🧾 Despesa'},{h:'O que é',v:x=>x.cat,html:x=>`<b>${esc(x.cat)}</b><span class="sub2">por ${esc(nomeCampo(x.campo))} · ${x.n} lançamento(s)/parcela(s)</span>`},{h:'Lançado no ano',v:x=>x.v,num:1,f:brl},{h:'',v:()=>0,html:(x)=>`<button class="btn small" data-plinc="${esc(x.g+'|'+nkey(x.cat))}">+ Incluir no plano</button>`}],F,{sort:2,dir:-1});
+    if(F.length){ table('tPlF2',[{h:'',v:x=>x.g,html:x=>x.g==='R'?'💰 Receita':'🧾 Despesa'},{h:'O que é',v:x=>x.cat,html:x=>`<b>${esc(x.cat)}</b><span class="sub2">por ${esc(nomeCampo(x.campo))} · ${x.n} lançamento(s)/parcela(s)${x.dica?` · <span class="st-warn">parece ser da linha “${esc(x.dica.nome)}”, que compara por ${esc(nomeCampo(plCampo(x.dica)))} — troque o nível dela lá em cima</span>`:''}</span>`},{h:'Lançado no ano',v:x=>x.v,num:1,f:brl},{h:'',v:()=>0,html:(x)=>`<button class="btn small" data-plinc="${esc(x.g+'|'+nkey(x.cat))}">+ Incluir no plano</button>`}],F,{sort:2,dir:-1});
       c.querySelectorAll('[data-plinc]').forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const x=F.find(f=>f.g+'|'+nkey(f.cat)===b.dataset.plinc); if(!x) return; const rec={ano:PL.ano,g:x.g==='R'?'R':(plEhLazer(x.cat)?'L':'D'),nome:x.cat,meses:x.mm.map(v=>Math.round(v*100)/100),obs:'trazido dos lançamentos'}; if(x.campo&&x.campo!=='auto') rec.campo=x.campo; put('planos',rec); await plSalvarTudo('Linha incluída no plano ✓'); }); }
   }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
@@ -7274,6 +7274,27 @@ function plLigarBase(p){ const t=p.g==='R'?'R':'D'; const lim=mesesComDadoAno(PL
 /* v2.0.6: item sem subcategoria (ex.: compra no cartão "Posto Nota 10") ainda é reconhecido pelo nome/referente */
 { const _pi=plItens; plItens=function(ano){ const I=_pi(ano); I.forEach(x=>{ if(x.sub) return; try{ const k=kwClass([x.desc,x.ref,x.cat].join(' '),STATE); if(k&&k.cat) x.kwc=k.cat; }catch(e){} }); return I; }; }
 { const _pvc=plValorCampo; plValorCampo=function(x,campo){ if(campo==='sub'&&!String(x.sub||'').trim()&&(x.kwc||x.ref)) return x.kwc||x.ref; if(campo==='desc'&&!String(x.desc||'').trim()&&x.ref) return x.ref; return _pvc(x,campo); }; }
+
+/* ===== v2.0.7: abas que dependiam da planilha somem quando não há dados; limites vistos no ano inteiro ===== */
+{ const tb=TABS.find(t=>t.id==='budget'); if(tb) tb.hide=()=>!(STATE&&STATE.budget&&STATE.budget.length);
+  const tp=TABS.find(t=>t.id==='previsoes'); if(tp) tp.hide=()=>!(STATE&&STATE.prev&&STATE.prev.length); }
+var OR_ANO=false;
+{ const _bud=budget; budget=function(m,rows){ if(!(OR_ANO&&TAB==='orcamento')) return _bud.apply(this,arguments);
+    const base=(rows||filtered({noDate:true})).filter(o=>o.t==='D'&&o.ano===STATE.ano);
+    const cur=STATE.anoAtual, dAno=(STATE.ano%4===0?366:365), dHoje=Math.max(1,Math.round((TODAY-new Date(STATE.ano,0,1))/DAY)+1);
+    return Object.entries(STATE.limites).map(([sub,lim])=>{ const L=lim*12; const its=base.filter(o=>nkey(o.sub||o.cat)===nkey(sub)); const g=sum(its,val);
+      const proj=cur&&F.modo==='real'?g/dHoje*dAno:g; return {sub,lim:L,g,r:g/L,proj,rp:proj/L,its,isCur:cur}; }).sort((a,b)=>b.r-a.r); }; }
+{ const _ro=renderOrcamento; renderOrcamento=function(v,rows){ _ro.apply(this,arguments); try{
+    const nav=v.querySelector('#orPrev'); if(!nav) return; const box=nav.parentElement;
+    const sg=document.createElement('span'); sg.className='seg'; sg.style.marginRight='8px'; sg.innerHTML=`<button data-orano="0" aria-pressed="${!OR_ANO}">Mês</button><button data-orano="1" aria-pressed="${OR_ANO}">Ano inteiro</button>`;
+    box.prepend(sg); sg.querySelectorAll('[data-orano]').forEach(b=>b.onclick=()=>{ OR_ANO=b.dataset.orano==='1'; renderView(); });
+    if(OR_ANO){ box.querySelector('#orPrev').style.display='none'; box.querySelector('#orNext').style.display='none'; v.querySelectorAll('.kpi .kpi-sub, .kpi small, .kpi .sub, .kpi div').forEach(el=>{ if(el.children.length===0&&el.textContent.trim()==='Por mês') el.textContent='No ano (limite × 12)'; }); v.querySelectorAll('.sub').forEach(el=>{ el.innerHTML=el.innerHTML.replace('fim do mês','fim do ano'); }); const bb=box.querySelector('b'); if(bb) bb.textContent='Ano de '+STATE.ano;
+      v.querySelectorAll('.sub,.card .note').forEach(el=>{ el.innerHTML=el.innerHTML.replace(new RegExp(cap1(MESES_LONG[(OR_M||refMonth())-1]),'g'),'Ano de '+STATE.ano); });
+      const ph=v.querySelector('.pagehead p, .ph-sub, .page-sub'); 
+      const info=document.createElement('div'); info.className='infobox'; info.style.margin='0 0 12px'; info.innerHTML=`<b>Ano inteiro:</b> cada limite mensal × 12, comparado com tudo o que foi gasto (ou está lançado) no ano nessa subcategoria.${STATE.anoAtual?' A projeção segue o ritmo até hoje.':''}`;
+      const k=v.querySelector('.kpis'); if(k) k.before(info); }
+  }catch(e){ console.warn(e); } };
+  const T=TABS.find(t=>t.id==='orcamento'); if(T) T.render=renderOrcamento; }
 </script>
 </body>
 </html>
