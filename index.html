@@ -5699,7 +5699,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.5';
+const APP_VER='2.0.6';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7270,6 +7270,10 @@ function plLigarBase(p){ const t=p.g==='R'?'R':'D'; const lim=mesesComDadoAno(PL
   }); }
 { const _rpl4=renderPlanejar; renderPlanejar=function(v){ _rpl4.apply(this,arguments); try{ v.querySelectorAll('[data-pllig]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const p=byId('planos',a.dataset.pllig); if(p) plLigarBase(p); }); }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
+
+/* v2.0.6: item sem subcategoria (ex.: compra no cartão "Posto Nota 10") ainda é reconhecido pelo nome/referente */
+{ const _pi=plItens; plItens=function(ano){ const I=_pi(ano); I.forEach(x=>{ if(x.sub) return; try{ const k=kwClass([x.desc,x.ref,x.cat].join(' '),STATE); if(k&&k.cat) x.kwc=k.cat; }catch(e){} }); return I; }; }
+{ const _pvc=plValorCampo; plValorCampo=function(x,campo){ if(campo==='sub'&&!String(x.sub||'').trim()&&(x.kwc||x.ref)) return x.kwc||x.ref; if(campo==='desc'&&!String(x.desc||'').trim()&&x.ref) return x.ref; return _pvc(x,campo); }; }
 </script>
 </body>
 </html>
