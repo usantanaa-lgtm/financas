@@ -1007,6 +1007,10 @@ label.mini:has([data-plcampo]){display:inline-flex;align-items:center;gap:6px;ma
 
 /* v2.0.3 nível da linha */
 input[data-pln]+.pl-campo{display:block;margin-top:4px;height:24px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--muted);font:inherit;font-size:11.5px;max-width:100%}
+
+.pl-lig{color:var(--accent);text-decoration:none;font-size:12px;white-space:nowrap}
+.pl-lig:hover{text-decoration:underline}
+.pl-gi:hover{background:var(--surface-2)!important}
 </style>
 <script src="config.js"></script>
 </head>
@@ -5508,7 +5512,7 @@ function renderPlanejar(v){
   v.querySelectorAll('[data-plmes]').forEach(b=>b.onclick=()=>plMeses(byId('planos',b.dataset.plmes), baseCat, nb));
   v.querySelectorAll('[data-pldel]').forEach(b=>b.onclick=async()=>{ if(!confirm('Tirar esta linha do plano?')) return; del('planos',b.dataset.pldel); await plSalvarTudo('Linha removida'); });
   v.querySelectorAll('[data-pladd]').forEach(b=>b.onclick=async()=>{ const g=b.dataset.pladd; const nome=prompt(g==='G'?'Nome do objetivo (ex.: Reserva de emergência, Trocar de carro):':g==='L'?'Nome (ex.: Viagem de férias, Passeios, Restaurantes):':g==='R'?'Nome da receita (ex.: Salário Ulisses, 13º):':'Nome da categoria:'); if(!nome||!nome.trim()) return; put('planos',{ano:PL.ano,g,nome:nome.trim(),meses:Array(12).fill(0),obs:''}); await plSalvarTudo('Linha incluída ✓'); });
-  v.querySelectorAll('[data-plsug]').forEach(b=>b.onclick=async()=>{ const p=byId('planos',b.dataset.plsug); const base=baseCat(p.g==='R'?'R':'D',p.nome,plCampo(p))/nb; put('planos',Object.assign({},p,{meses:Array(12).fill(r10(base))})); await plSalvarTudo(); });
+  v.querySelectorAll('[data-plsug]').forEach(b=>b.onclick=async()=>{ const p=byId('planos',b.dataset.plsug); const base=plBaseVal(baseCat,p)/nb; put('planos',Object.assign({},p,{meses:Array(12).fill(r10(base))})); await plSalvarTudo(); });
 }
 /* resumo (indicadores, gráfico, totais, acompanhamento) — atualizado sem redesenhar a tela inteira */
 function plResumo(){
@@ -5538,12 +5542,12 @@ function plTabela(g, linhas, baseCat, nb){
   const lin=linhas.slice().sort((a,b)=>somaM(b.meses)-somaM(a.meses));
   const comBase = g==='R'||g==='D';
   return `<div class="twrap"><table class="pl-t"><thead><tr><th>${g==='D'?'Categoria':g==='G'?'Objetivo':'Linha'}</th>${comBase?`<th class="num">Média/mês em ${PL.base}</th>`:''}<th class="num">Por mês</th><th class="num">No ano</th><th></th></tr></thead><tbody>
-    ${lin.map(p=>{ const m=p.meses||Array(12).fill(0); const igual=m.every(x=>Math.abs((+x||0)-(+m[0]||0))<0.005); const b=comBase?baseCat(g==='R'?'R':'D',p.nome,plCampo(p))/nb:0;
-      return `<tr><td style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-plck="${g}" value="${p.id}" title="Marcar para tirar várias de uma vez"><input class="pl-nome" data-pln="${p.id}" value="${esc(p.nome)}"></td>${comBase?`<td class="num note">${b?brl(b):'—'}${b&&Math.abs(b-(+m[0]||0))>5&&igual?` <button class="btn small ghost" data-plsug="${p.id}" title="Usar a média de ${PL.base}">↺</button>`:''}</td>`:''}
+    ${lin.map(p=>{ const m=p.meses||Array(12).fill(0); const igual=m.every(x=>Math.abs((+x||0)-(+m[0]||0))<0.005); const b=comBase?plBaseVal(baseCat,p)/nb:0;
+      return `<tr><td style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-plck="${g}" value="${p.id}" title="Marcar para tirar várias de uma vez"><input class="pl-nome" data-pln="${p.id}" value="${esc(p.nome)}"></td>${comBase?`<td class="num note">${b?brl(b)+(p.base?` <a href="#" class="pl-lig" data-pllig="${p.id}" title="Ligado a “${esc(p.base.nome)}” de ${PL.base} — trocar">🔗</a>`:''):`<a href="#" class="pl-lig" data-pllig="${p.id}" title="Achar o equivalente em ${PL.base}">🔗 achar em ${PL.base}</a>`}${b&&Math.abs(b-(+m[0]||0))>5&&igual?` <button class="btn small ghost" data-plsug="${p.id}" title="Usar a média de ${PL.base}">↺</button>`:''}</td>`:''}
         <td class="num"><input class="pl-v" inputmode="decimal" data-plm="${p.id}" value="${igual?esc(fmtNumBR(m[0])):''}" placeholder="${igual?'0,00':'varia'}"></td>
         <td class="num"><b data-pltot="${p.id}">${brl(somaM(m))}</b></td>
         <td style="white-space:nowrap"><button class="btn small" data-plmes="${p.id}" title="Valores diferentes por mês (ex.: viagem em julho, IPVA em janeiro)">✏️ mês a mês</button> <button class="btn small ghost" data-pldel="${p.id}" title="Tirar do plano">🗑</button></td></tr>`; }).join('')||`<tr><td colspan="5" class="note">Nenhuma linha ainda.</td></tr>`}
-    </tbody><tfoot><tr><td>Total</td>${comBase?`<td class="num">${brl(sum(lin,p=>baseCat(g==='R'?'R':'D',p.nome,plCampo(p))/nb))}</td>`:''}<td class="num" data-plfm="${g}">${brl(sum(lin,p=>somaM(p.meses))/12)}</td><td class="num" data-plfa="${g}">${brl(sum(lin,p=>somaM(p.meses)))}</td><td></td></tr></tfoot></table></div>
+    </tbody><tfoot><tr><td>Total</td>${comBase?`<td class="num">${brl(sum(lin,p=>plBaseVal(baseCat,p)/nb))}</td>`:''}<td class="num" data-plfm="${g}">${brl(sum(lin,p=>somaM(p.meses))/12)}</td><td class="num" data-plfa="${g}">${brl(sum(lin,p=>somaM(p.meses)))}</td><td></td></tr></tfoot></table></div>
     <div class="fbtns">${lin.length?`<button class="btn small ghost" data-plsel="${g}">🗑 Tirar marcadas</button> `:''}<button class="btn small" data-pladd="${g}">+ Incluir ${g==='D'?'categoria':g==='G'?'objetivo':'linha'}</button></div>`;
 }
 function plBase0(ano){
@@ -5695,7 +5699,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.3';
+const APP_VER='2.0.4';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7243,6 +7247,28 @@ function plCampo(p){ if(!p) return 'auto'; if(p.campo) return p.campo;
       sl.onchange=async()=>{ put('planos',Object.assign({},p,{campo:sl.value})); await plSalvarTudo('Linha agora compara por '+sl.options[sl.selectedIndex].text.replace('por ','')+' ✓'); };
       inp.after(sl); });
   }catch(e){ console.warn(e); } };
+  const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
+
+/* v2.0.4: média do ano de referência — o nome pode ser diferente de um ano para o outro (ex.: "Prestação do Carro" em 2027 = subcategoria "PRESTAÇÃO CARRO" em 2026) */
+function plCampoBase(p){ const t=p.g==='R'?'R':'D', nk=nkey(p.nome); const lim=mesesComDadoAno(PL.base); const I=plItens(PL.base).filter(x=>x.t===t&&x.mes<=lim);
+  for(const f of [plCampo(p),'auto','sub','desc','ref','plano','cat']){ if(I.some(x=>nkey(plValorCampo(x,f))===nk)) return f; } return null; }
+function plBaseVal(baseCat,p){ const t=p.g==='R'?'R':'D'; if(p.base&&p.base.nome) return baseCat(t,p.base.nome,p.base.campo||'auto'); const f=plCampoBase(p); return f?baseCat(t,p.nome,f):0; }
+function plLigarBase(p){ const t=p.g==='R'?'R':'D'; const lim=mesesComDadoAno(PL.base); const I=plItens(PL.base).filter(x=>x.t===t&&x.mes<=lim); const nb=lim;
+  const C=[]; ['sub','desc','ref','cat','plano'].forEach(f=>{ const m=new Map(); I.forEach(x=>{ const v=String(x[f]||'').trim(); if(!v) return; const k=nkey(v); const e=m.get(k)||{campo:f,nome:v,v:0,n:0,mm:Array(12).fill(0)}; e.v+=x.v; e.n++; if(x.mes>=1&&x.mes<=12) e.mm[x.mes-1]+=x.v; m.set(k,e); }); m.forEach(e=>C.push(e)); });
+  C.sort((a,b)=>b.v-a.v);
+  const rotulo=f=>({sub:'Subcategoria',desc:'Descrição',ref:'Referente',cat:'Categoria',plano:'Plano de contas'})[f];
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">🔗 “${esc(p.nome)}” em ${PL.base}</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+    <p class="note">Escolha o que, em ${PL.base}, corresponde a esta linha — o nome pode ter sido escrito diferente. A média por mês sai daí.</p>
+    <input id="plgQ" type="search" placeholder="🔎 Buscar (ex.: prestação, energia, coelba…)" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border);border-radius:8px;margin:6px 0 8px;font:inherit">
+    <div class="pd-l" id="plgL"></div>${p.base?`<div class="fbtns" style="margin-top:10px"><button class="btn small" id="plgTira">Desligar (voltar a procurar pelo nome)</button></div>`:''}`, root=>{
+    const q=root.querySelector('#plgQ'); q.value=p.nome.split(/\s+/)[0]||'';
+    const draw=()=>{ const t=norm(q.value.trim()); const L=C.filter(e=>!t||norm(e.nome).includes(t)).slice(0,40);
+      root.querySelector('#plgL').innerHTML=L.length?L.map((e,i)=>`<button type="button" class="pd-i pl-gi" data-i="${C.indexOf(e)}" style="grid-template-columns:1fr 120px 80px 170px;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;font:inherit"><span><b>${esc(e.nome)}</b></span><span class="note">${rotulo(e.campo)}</span><span class="note">${e.n} lanç.</span><span class="num">${brl(e.v/nb)}/mês${(()=>{ let u=-1; for(let j=11;j>=0;j--){ if(Math.abs(e.mm[j])>0.004){ u=j; break; } } return u>=0?`<br><span class="note">último (${MESES_C[u]}): ${brl(e.mm[u])}</span>`:''; })()}</span></button>`).join(''):`<div class="note" style="padding:10px">Nada encontrado em ${PL.base}.</div>`;
+      root.querySelectorAll('.pl-gi').forEach(b=>b.onclick=async()=>{ const e=C[+b.dataset.i]; put('planos',Object.assign({},p,{base:{campo:e.campo,nome:e.nome}})); closeModal(); await plSalvarTudo(`Ligado a “${e.nome}” de ${PL.base} ✓`); }); };
+    q.oninput=draw; draw(); setTimeout(()=>q.focus(),30);
+    const tira=root.querySelector('#plgTira'); if(tira) tira.onclick=async()=>{ const x=Object.assign({},p); delete x.base; put('planos',x); closeModal(); await plSalvarTudo('Desligado ✓'); };
+  }); }
+{ const _rpl4=renderPlanejar; renderPlanejar=function(v){ _rpl4.apply(this,arguments); try{ v.querySelectorAll('[data-pllig]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const p=byId('planos',a.dataset.pllig); if(p) plLigarBase(p); }); }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='planejar'); if(T) T.render=renderPlanejar; }
 </script>
 </body>
