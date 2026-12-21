@@ -1504,6 +1504,7 @@ const FILTER_DEFS = [
   {k:'conta', l:'Conta', g:o=>o.conta||'(sem conta)'},
   {k:'cartao', l:'Cartão', g:o=>o.src&&o.src.k==='fatura'&&typeof cartaoById==='function' ? ((cartaoById(o.src.cartao)||{}).nome||'(cartão)') : '(fora do cartão)'},
   {k:'mesN', l:'Mês', g:o=>cap1(MESES_LONG[o.mes-1])+(o.ano!==STATE.ano?' '+o.ano:'')},
+  {k:'desc', l:'Descrição', g:o=>o.desc||o.nome||'(sem descrição)'},
 ];
 const F = {sel:{}, de:null, ate:null, q:'', extra:null, modo: lsGet('fin-modo2','prev')};
 let FOPTS = {};
@@ -1517,6 +1518,8 @@ function matchF(o, opts={}){
   for(const d of FILTER_DEFS){ const s=F.sel[d.k]; if(s && s.size && !(opts.skip||[]).includes(d.k) && !s.has(d.g(o)||NI)) return false; }
   if(!opts.noDate && (F.de||F.ate) && !inPeriod(o.data)) return false;
   if(F.q && !buscaCasa(o,F.q)) return false;
+  if(F.vmin!=null && Math.abs(+o.valor||0) < F.vmin-0.004) return false;
+  if(F.vmax!=null && Math.abs(+o.valor||0) > F.vmax+0.004) return false;
   if(F.extra && !opts.noExtra && !F.extra.fn(o)) return false;
   return true;
 }
@@ -1530,6 +1533,7 @@ function activeFilterList(){
   FILTER_DEFS.forEach(d=>{ const s=F.sel[d.k]; if(s&&s.size) out.push([d.l,[...s].join(', ')]); });
   if(F.de||F.ate) out.push(['Período', `${F.de?fmtDate(F.de):'…'} a ${F.ate?fmtDate(F.ate):'…'}`]);
   if(F.q) out.push(['Busca',F.q]);
+  if(F.vmin!=null||F.vmax!=null) out.push(['Valor', F.vmin!=null&&F.vmax!=null?(F.vmin===F.vmax?brl(F.vmin):`${brl(F.vmin)} a ${brl(F.vmax)}`):F.vmin!=null?'a partir de '+brl(F.vmin):'até '+brl(F.vmax)]);
   if(F.extra) out.push(['Recorte',F.extra.label]);
   return out;
 }
@@ -1849,20 +1853,23 @@ function renderFilterBar(){
         <label class="fl">Data final<input type="date" id="fAte" value="${F.ate?isoLocal(F.ate):''}"></label>
         <div class="fl fpres"><button class="btn small" data-preset="mes">Mês atual</button><button class="btn small" data-preset="mesant">Mês anterior</button><button class="btn small" data-preset="3m">Últimos 3 meses</button><button class="btn small" data-preset="prox30">Próximos 30 dias</button></div>
       </div></div>
-      <div class="fgrp"><h6>🏷️ Classificação</h6><div class="fgrp-in">${['t','sit','cat','sub','plano','ref','tipoG'].map(msF).join('')}</div></div>
+      <div class="fgrp"><h6>🏷️ Classificação</h6><div class="fgrp-in">${['t','sit','desc','cat','sub','plano','ref','tipoG'].map(msF).join('')}<label class="fl">Valor de<input id="fVmin" inputmode="decimal" placeholder="0,00" value="${F.vmin!=null?esc(fmtNumBR(F.vmin)):''}"></label><label class="fl">Valor até<input id="fVmax" inputmode="decimal" placeholder="sem limite" value="${F.vmax!=null?esc(fmtNumBR(F.vmax)):''}"></label></div></div>
       <div class="fgrp"><h6>💳 Pagamento</h6><div class="fgrp-in">${['cartao','forma','conta'].map(msF).join('')}</div></div>
     </div>`:'';
   $('#fToggle').onclick=()=>{ FPANEL_OPEN=!FPANEL_OPEN; renderFilterBar(); };
   const q=$('#fQ'); q.oninput=()=>{ clearTimeout(window.__fq); window.__fq=setTimeout(()=>{ F.q=q.value.trim(); renderView(); updateCount(); },220); };
-  if($('#fClear')) $('#fClear').onclick=()=>{ F.sel={}; F.de=null; F.ate=null; F.q=''; F.extra=null; refresh(); };
+  if($('#fClear')) $('#fClear').onclick=()=>{ F.sel={}; F.de=null; F.ate=null; F.q=''; F.extra=null; F.vmin=null; F.vmax=null; refresh(); };
   fb.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ const a=active[+b.dataset.rm][0];
-    const d=FILTER_DEFS.find(x=>x.l===a); if(d) delete F.sel[d.k]; else if(a==='Busca') F.q=''; else if(a==='Recorte') F.extra=null; else { F.de=null; F.ate=null; }
+    const d=FILTER_DEFS.find(x=>x.l===a); if(d) delete F.sel[d.k]; else if(a==='Busca') F.q=''; else if(a==='Recorte') F.extra=null; else if(a==='Valor'){ F.vmin=null; F.vmax=null; } else { F.de=null; F.ate=null; }
     refresh(); });
   if(FPANEL_OPEN){
     $('#fpanelWrap').querySelectorAll('[data-ms]').forEach(w=>w.querySelector('.ms-btn').onclick=e=>{ e.stopPropagation(); openMS(w.dataset.ms, w); });
     const pd=v=>v?new Date(v+'T00:00:00'):null;
     $('#fDe').onchange=e=>{ F.de=pd(e.target.value); refresh(); };
     $('#fAte').onchange=e=>{ F.ate=pd(e.target.value); refresh(); };
+    const vnum=x=>{ x=String(x||'').trim(); if(!x) return null; const n=numBR(x); return isFinite(n)?Math.abs(n):null; };
+    $('#fVmin').onchange=e=>{ F.vmin=vnum(e.target.value); refresh(); };
+    $('#fVmax').onchange=e=>{ F.vmax=vnum(e.target.value); refresh(); };
     $('#fpanelWrap').querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{ const t=today0(); const p=b.dataset.preset;
       if(p==='mes') setMonthPeriod(t.getFullYear(),t.getMonth()+1); else if(p==='mesant'){ F.de=new Date(t.getFullYear(),t.getMonth()-1,1); F.ate=new Date(t.getFullYear(),t.getMonth(),0); }
       else if(p==='3m'){ F.de=new Date(t.getFullYear(),t.getMonth()-2,1); F.ate=new Date(t.getFullYear(),t.getMonth()+1,0); } else { F.de=t; F.ate=new Date(+t+30*DAY); }
@@ -5501,7 +5508,7 @@ function renderPlanejar(v){
   + (P.length?'':`<div class="infobox">Ainda não há plano para <b>${PL.ano}</b>. <div class="fbtns" style="margin-top:8px"><button class="btn primary" id="plGerar">✨ Escolher o que trazer de ${PL.base}</button> <button class="btn" id="plBranco">📄 Começar em branco</button></div><span class="note">Em “Escolher”, vocês marcam só as categorias que importam e o app sugere a média por mês de ${PL.base} (média de ${nb} ${nb>1?'meses':'mês'}). Em branco, vocês incluem linha por linha.</span>${plLive(PL.ano-1).length?` <button class="btn" id="plCopiar">Copiar o plano de ${PL.ano-1}</button>`:''}</div>`)
   + `<div id="plResumo"></div>
     <div class="grid">
-      ${card('c12','Mês a mês do plano','Barras: o que entra × o que sai (despesas + lazer + guardar). Vermelho = mês em que sai mais do que entra.','<div id="plChW"></div>')}
+      ${card('c12','Mês a mês do plano','Valores <b>planejados</b> de cada mês (não são os lançados). Barras: o que entra × o que sai (despesas + lazer + guardar). Vermelho = mês em que sai mais do que entra. A tabela abaixo compara com o que já está lançado.','<div id="plChW"></div>')}
       ${['R','D','L','G'].map(g=>card('c12',PL_G[g][0]+' '+PL_G[g][1],PL_G[g][2],plTabela(g,P.filter(p=>p.g===g),baseCat,nb))).join('')}
       ${PL.ano<=hoje.getFullYear()&&P.length?card('c12','Acompanhamento: planejado × realizado',`${PL.ano} até ${MESES_LONG[(+PL.ano<hoje.getFullYear()?12:hoje.getMonth()+1)-1]} · vermelho = passou do combinado`,`<div class="twrap"><table id="tPlA"></table></div>`):''}
     </div>`;
@@ -5708,7 +5715,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.1.0';
+const APP_VER='2.1.2';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7365,6 +7372,32 @@ TABS.push({id:'relpessoa',g:'analise',ic:'👤',l:'Relatório por pessoa',d:'Tud
     const nodes=[...el.childNodes]; let g=null; el.innerHTML='';
     nodes.forEach(n=>{ if(n.nodeType===1&&n.classList.contains('sn-sep')||!g){ g=document.createElement('span'); g.className='sn-g'; el.appendChild(g); } g.appendChild(n); });
     const on=el.querySelector('[aria-current]'); if(on&&on.scrollIntoView) try{ on.scrollIntoView({block:'nearest',inline:'center'}); }catch(e){}
+  }catch(e){ console.warn(e); } }; }
+
+/* 2.1.2 — Planejamento: plano × lançado mês a mês (mesma base do Painel) + detalhe por linha ao tocar no mês */
+function plLancMes(ano){ const r=Array(12).fill(0), d=Array(12).fill(0); (STATE.lanc||[]).forEach(o=>{ if(o.ano!==ano) return; if(typeof ehTransf==='function'&&ehTransf(o)) return; (o.t==='R'?r:o.t==='D'?d:[])[o.mes-1]+=(+o.valor||0); }); return {r,d}; }
+function plMesDetalhe(ano,i){ const P=plLive(ano).filter(p=>p.g); const rf=plRealizado(ano); const Lr=plLancMes(ano);
+  const L=P.map(p=>{ const t=p.g==='R'?'R':'D'; const pl=+(p.meses||[])[i]||0; const lc=(rf(t,p.nome,plCampo(p))||[])[i]||0; return {p,t,pl,lc,dif:lc-pl}; }).filter(x=>Math.abs(x.pl)>0.004||Math.abs(x.lc)>0.004);
+  const lin=t=>L.filter(x=>x.t===t).sort((a,b)=>Math.abs(b.dif)-Math.abs(a.dif));
+  const bloco=(t,tit)=>{ const xs=lin(t); const totL=t==='R'?Lr.r[i]:Lr.d[i]; const cobre=sum(xs,x=>x.lc); const fora=totL-cobre;
+    const cls=x=>Math.abs(x)<0.005?'':(t==='R'?(x>0?'st-good':'st-crit'):(x>0?'st-crit':'st-good'));
+    return `<h3 style="margin:14px 0 6px">${tit}</h3><div class="twrap" style="max-height:none"><table class="pl-t"><thead><tr><th>Linha do plano</th><th class="num">Planejado</th><th class="num">Lançado</th><th class="num">Diferença</th></tr></thead><tbody>
+      ${xs.map(x=>`<tr><td>${PL_G[x.p.g][0]} ${esc(x.p.nome)}</td><td class="num">${brl(x.pl)}</td><td class="num">${brl(x.lc)}</td><td class="num"><span class="${cls(x.dif)}">${brl(x.dif)}</span></td></tr>`).join('')}
+      ${Math.abs(fora)>0.004?`<tr><td><b>Lançado sem linha no plano</b> <span class="note">(ou de outro nível de detalhe)</span></td><td class="num">—</td><td class="num">${brl(fora)}</td><td class="num"><span class="${cls(fora)}">${brl(fora)}</span></td></tr>`:''}
+      </tbody><tfoot><tr><td>Total</td><td class="num">${brl(sum(xs,x=>x.pl))}</td><td class="num">${brl(totL)}</td><td class="num">${brl(totL-sum(xs,x=>x.pl))}</td></tr></tfoot></table></div>`; };
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">${cap1(MESES_LONG[i])} de ${ano}: plano × lançado</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+    <p class="note">Planejado = o que está na linha do plano para este mês. Lançado = o que já está em Lançamentos neste mês (mesma base do Painel, inclusive as linhas “Fatura” dos cartões). Diferença = lançado − planejado.</p>
+    ${bloco('R','Entra (receitas)')}${bloco('D','Sai (despesas, lazer e guardar)')}
+    <div class="fbtns" style="margin-top:12px"><button class="btn" data-close>Fechar</button></div>`); }
+{ const _plr=plResumo; plResumo=function(){ _plr.apply(this,arguments); try{
+    const C=PL.ctx; if(!C||!document.body.contains(C.v)) return; const w=$('#plChW'); if(!w) return;
+    let box=$('#plVsL'); if(!box){ box=document.createElement('div'); box.id='plVsL'; w.after(box); }
+    const P=plLive(PL.ano); const mT=(g,i)=>sum(P.filter(p=>p.g===g),p=>+(p.meses||[])[i]||0); const Lr=plLancMes(PL.ano);
+    const ML=MESES_C.map((m,i)=>({i,m,pr:mT('R',i),lr:Lr.r[i],ps:mT('D',i)+mT('L',i)+mT('G',i),ls:Lr.d[i]}));
+    const cls=(x,bomPos)=>Math.abs(x)<0.005?'':((x>0)===bomPos?'st-good':'st-crit');
+    box.innerHTML=`<h4 style="margin:16px 0 4px">Plano × lançado, mês a mês</h4><div class="note" style="margin-bottom:6px">“Lançado” é o mesmo número do gráfico do Painel (tudo o que está em Lançamentos naquele mês, inclusive as faturas dos cartões). Toque num mês para ver, linha por linha, de onde vem a diferença.</div><div class="twrap" style="max-height:none"><table id="tPlVsL"></table></div>`;
+    table('tPlVsL',[{h:'Mês',v:e=>e.i,html:e=>`<b>${e.m}</b>`},{h:'Entra · plano',v:e=>e.pr,num:1,f:brl},{h:'Entra · lançado',v:e=>e.lr,num:1,f:brl},{h:'Dif. entra',v:e=>e.lr-e.pr,num:1,html:e=>`<span class="${cls(e.lr-e.pr,true)}">${brl(e.lr-e.pr)}</span>`},{h:'Sai · plano',v:e=>e.ps,num:1,f:brl},{h:'Sai · lançado',v:e=>e.ls,num:1,f:brl},{h:'Dif. sai',v:e=>e.ls-e.ps,num:1,html:e=>`<span class="${cls(e.ls-e.ps,false)}">${brl(e.ls-e.ps)}</span>`}],ML,
+      {sort:0,dir:1,onClick:e=>plMesDetalhe(PL.ano,e.i),foot:(c,k)=>k===0?'Ano':k===1?brl(sum(ML,e=>e.pr)):k===2?brl(sum(ML,e=>e.lr)):k===3?brl(sum(ML,e=>e.lr-e.pr)):k===4?brl(sum(ML,e=>e.ps)):k===5?brl(sum(ML,e=>e.ls)):brl(sum(ML,e=>e.ls-e.ps))});
   }catch(e){ console.warn(e); } }; }
 </script>
 </body>
