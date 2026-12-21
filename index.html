@@ -1018,6 +1018,8 @@ input[data-pln]+.pl-campo{display:block;margin-top:4px;height:24px;padding:0 6px
 @media (min-width:761px){ .subnav{flex-wrap:wrap;overflow-x:visible;row-gap:8px} }
 .sn-g{display:inline-flex;gap:6px;align-items:center;flex:none}
 .sn-g+.sn-g{margin-left:6px}
+
+.cx-flt .rp-chk input{flex:none!important;min-width:0!important;width:16px!important}
 </style>
 <script src="config.js"></script>
 </head>
@@ -5706,7 +5708,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.9';
+const APP_VER='2.1.0';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7324,25 +7326,37 @@ function planoFaltaModal(ano){ const PF=planoFalta(ano); if(!PF) return;
   const T=TABS.find(t=>t.id==='painel'); if(T) T.render=renderPainel; }
 
 /* Relatório por pessoa ou termo: tudo o que entrou e saiu (lançamentos e compras no cartão) com aquele nome */
-var RP={q:'',todos:false};
+var RP={q:'',todos:false,mes:'',orig:'',cart:'parc'};
 function relItens(q,todosAnos){ const n=norm(q.trim()); if(!n) return []; const out=[]; const tem=arr=>norm(arr.filter(Boolean).join(' ')).includes(n);
   live('lanc').forEach(l=>{ if(ehTransf(l)||!(+l.valor)) return; if(!todosAnos&&+String(l.data||'').slice(0,4)!==STATE.ano) return; if(!tem([l.desc,l.ref,l.sub,l.cat,l.plano,l.obs])) return;
     out.push({d:String(l.data||'').slice(0,10),orig:l.t==='R'?'Entrada':'Saída',desc:l.desc||l.plano||'',cs:[l.cat,l.sub].filter(Boolean).join(' · '),v:(l.t==='R'?1:-1)*(+l.valor),pago:PAGO_SET.has(norm(l.status||'')),k:'lanc',id:l.id}); });
-  live('compras').forEach(p=>{ if(p.fatAjuste||!(+p.valor)) return; if(!todosAnos&&+String(p.data||'').slice(0,4)!==STATE.ano) return; if(!tem([p.desc,p.ref,p.sub,p.cat,p.obs,p.by])) return; const c=cartaoById(p.cartao)||{};
-    out.push({d:String(p.data||'').slice(0,10),orig:'💳 '+(c.nome||'Cartão'),desc:p.desc||p.ref||'',cs:[p.cat,p.sub].filter(Boolean).join(' · '),v:-Math.abs(+p.valor),pago:true,k:'compra',id:p.id,n:Object.keys(p.parc||{}).length}); });
-  return out.sort((a,b)=>b.d.localeCompare(a.d)); }
+  live('compras').forEach(p=>{ if(p.fatAjuste||!(+p.valor)) return; if(!tem([p.desc,p.ref,p.sub,p.cat,p.obs,p.by])) return; const c=cartaoById(p.cartao)||{}; const ks=Object.keys(p.parc||{}).sort();
+    if(RP.cart==='parc'&&ks.length){ ks.forEach((ym,i)=>{ const v=+p.parc[ym]||0; if(!v) return; if(!todosAnos&&+ym.slice(0,4)!==STATE.ano) return;
+        out.push({d:ym+'-01',ym,orig:'💳 '+(c.nome||'Cartão'),desc:p.desc||p.ref||'',cs:[p.cat,p.sub].filter(Boolean).join(' · '),v:-Math.abs(v),pago:true,k:'compra',id:p.id,info:`${ks.length>1?`parcela ${i+1}/${ks.length} · `:''}fatura de ${ymLabel(ym)} · compra em ${p.data?fmtDateS(parseISO(p.data)):'—'}`}); }); return; }
+    if(!todosAnos&&+String(p.data||'').slice(0,4)!==STATE.ano) return;
+    out.push({d:String(p.data||'').slice(0,10),orig:'💳 '+(c.nome||'Cartão'),desc:p.desc||p.ref||'',cs:[p.cat,p.sub].filter(Boolean).join(' · '),v:-Math.abs(+p.valor),pago:true,k:'compra',id:p.id,info:ks.length>1?ks.length+' parcelas':''}); });
+  out.forEach(x=>{ if(!x.ym) x.ym=x.d.slice(0,7); }); return out.sort((a,b)=>b.d.localeCompare(a.d)); }
 function renderRelPessoa(v){
   const sug=new Set(); live('cats').forEach(c=>{ if(/terceir/i.test(c.cat||'')&&c.sub) sug.add(c.sub); }); live('lanc').forEach(l=>{ if(l.ref) sug.add(l.ref); });
-  const I=relItens(RP.q,RP.todos); const ent=sum(I.filter(x=>x.v>0),x=>x.v), sai=-sum(I.filter(x=>x.v<0&&x.k==='lanc'),x=>x.v), car=-sum(I.filter(x=>x.k==='compra'),x=>x.v), dif=ent-sai-car;
+  const I0=relItens(RP.q,RP.todos); const I=I0.filter(x=>(!RP.mes||x.ym===RP.mes)&&(!RP.orig||(RP.orig==='E'?x.k==='lanc'&&x.v>0:RP.orig==='S'?x.k==='lanc'&&x.v<0:x.k==='compra'))); const ent=sum(I.filter(x=>x.v>0),x=>x.v), sai=Math.abs(sum(I.filter(x=>x.v<0&&x.k==='lanc'),x=>x.v)), car=Math.abs(sum(I.filter(x=>x.k==='compra'),x=>x.v)), dif=ent-sai-car;
   v.innerHTML=pageHead('Relatório por pessoa ou assunto',`Tudo o que entrou e saiu com um nome — nos lançamentos e nas compras dos cartões. Ex.: “J.RAIMUNDO”, “pai”, “Mateus”, “farmácia”.`)
-   +`<div class="cx-flt" style="margin-bottom:12px"><input id="rpQ" type="search" list="rpSug" placeholder="🔎 Nome da pessoa ou termo…" value="${esc(RP.q)}" style="flex:1 1 320px"><datalist id="rpSug">${[...sug].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist><label class="rp-chk"><input type="checkbox" id="rpTodos" ${RP.todos?'checked':''} style="width:16px;height:16px"> Todos os anos (senão só ${STATE.ano})</label>${I.length?'<button class="btn small" id="rpXls">⬇ Excel</button>':''}</div>`
-   +(RP.q.trim()?`<div class="kpis">${kpi('Recebido (entradas)',brl(ent),I.filter(x=>x.v>0).length+' lançamento(s)','green')}${kpi('Saídas lançadas',brl(sai),I.filter(x=>x.k==='lanc'&&x.v<0).length+' lançamento(s)','orange')}${kpi('Compras no cartão',brl(car),I.filter(x=>x.k==='compra').length+' compra(s) · valor total',"red")}${kpi('Diferença',brl(dif),dif<-0.004?'saiu mais do que entrou (a receber dele?)':dif>0.004?'entrou mais do que saiu':'zerado','purple','',dif<0?'neg':'')}</div>
-     <div class="grid"><div class="card c12"><div class="twrap"><table id="tRp"></table></div></div></div>`:emptyMsg('Digite um nome ou termo para ver o relatório.'));
+   +`<div class="cx-flt" style="margin-bottom:12px"><input id="rpQ" type="search" list="rpSug" placeholder="🔎 Nome da pessoa ou termo…" value="${esc(RP.q)}" style="flex:1 1 320px"><datalist id="rpSug">${[...sug].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist><label class="rp-chk"><input type="checkbox" id="rpTodos" ${RP.todos?'checked':''} style="width:16px;height:16px"> Todos os anos (senão só ${STATE.ano})</label>${I0.length?'<button class="btn small" id="rpXls">⬇ Excel</button>':''}</div>${I0.length?`<div class="cx-flt" style="margin:-4px 0 12px"><span class="seg" id="rpOrig">${[['','Tudo'],['E','Entradas'],['S','Saídas'],['C','Cartão']].map(([k,l])=>`<button data-rpo="${k}" aria-pressed="${RP.orig===k}">${l}</button>`).join('')}</span><span class="seg" id="rpCart" title="Como contar as compras no cartão"><button data-rpc="parc" aria-pressed="${RP.cart==='parc'}">Cartão por parcela (mês da fatura)</button><button data-rpc="compra" aria-pressed="${RP.cart==='compra'}">Cartão pela compra inteira</button></span>${RP.mes?`<button class="btn small" id="rpMesX">✕ ${esc(ymLabel(RP.mes))}</button>`:''}</div>`:''}`
+   +(RP.q.trim()?`<div class="kpis">${kpi('Recebido (entradas)',brl(ent),I.filter(x=>x.v>0).length+' lançamento(s)','green')}${kpi('Saídas lançadas',brl(sai),I.filter(x=>x.k==='lanc'&&x.v<0).length+' lançamento(s)','orange')}${kpi('Compras no cartão',brl(car),I.filter(x=>x.k==='compra').length+(RP.cart==='parc'?' parcela(s) nas faturas':' compra(s) · valor total'),"red")}${kpi('Diferença',brl(dif),dif<-0.004?'saiu mais do que entrou (a receber dele?)':dif>0.004?'entrou mais do que saiu':'zerado','purple','',dif<0?'neg':'')}</div>
+     <div class="grid"><div class="card c12"><h3>Mês a mês</h3><div class="sub">Toque num mês para ver só os lançamentos dele. Diferença = entradas − saídas − cartão; o acumulado mostra como o saldo com essa pessoa foi andando.</div><div class="twrap short" style="max-height:none"><table id="tRpM"></table></div></div><div class="card c12"><h3>${RP.mes?'Lançamentos de '+esc(ymLabel(RP.mes)):'Todos os lançamentos'}</h3><div class="twrap"><table id="tRp"></table></div></div></div>`:emptyMsg('Digite um nome ou termo para ver o relatório.'));
   const q=v.querySelector('#rpQ'); let t; q.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ RP.q=q.value; renderView(); setTimeout(()=>{ const e=document.getElementById('rpQ'); if(e){ e.focus(); e.setSelectionRange(e.value.length,e.value.length); } },0); },350); };
-  v.querySelector('#rpTodos').onchange=e=>{ RP.todos=e.target.checked; renderView(); };
+  v.querySelector('#rpTodos').onchange=e=>{ RP.todos=e.target.checked; RP.mes=''; renderView(); };
+  v.querySelectorAll('[data-rpo]').forEach(b=>b.onclick=()=>{ RP.orig=b.dataset.rpo; renderView(); });
+  v.querySelectorAll('[data-rpc]').forEach(b=>b.onclick=()=>{ RP.cart=b.dataset.rpc; renderView(); });
+  const mx=v.querySelector('#rpMesX'); if(mx) mx.onclick=()=>{ RP.mes=''; renderView(); };
+  if(I0.length&&v.querySelector('#tRpM')){ const IM=I0.filter(x=>!RP.orig||(RP.orig==='E'?x.k==='lanc'&&x.v>0:RP.orig==='S'?x.k==='lanc'&&x.v<0:x.k==='compra'));
+    const M=new Map(); IM.forEach(x=>{ const e=M.get(x.ym)||{ym:x.ym,e:0,s:0,c:0,n:0}; if(x.k==='compra') e.c+=-x.v; else if(x.v>0) e.e+=x.v; else e.s+=-x.v; e.n++; M.set(x.ym,e); });
+    const ML=[...M.values()].sort((a,b)=>a.ym.localeCompare(b.ym)); let ac=0; ML.forEach(e=>{ e.d=e.e-e.s-e.c; ac+=e.d; e.ac=ac; });
+    const cls=x=>x<-0.004?'st-crit':x>0.004?'st-good':'';
+    table('tRpM',[{h:'Mês',v:e=>e.ym,html:e=>`<b>${esc(ymLabel(e.ym))}</b>${RP.mes===e.ym?' <span class="note">· filtrado</span>':''}`},{h:'Entradas',v:e=>e.e,num:1,f:brl},{h:'Saídas',v:e=>e.s,num:1,f:brl},{h:'Cartão',v:e=>e.c,num:1,f:brl},{h:'Diferença do mês',v:e=>e.d,num:1,html:e=>`<span class="${cls(e.d)}">${brl(e.d)}</span>`},{h:'Acumulado',v:e=>e.ac,num:1,html:e=>`<span class="${cls(e.ac)}">${brl(e.ac)}</span>`},{h:'Itens',v:e=>e.n,num:1}],ML,{sort:0,dir:1,onClick:e=>{ RP.mes=RP.mes===e.ym?'':e.ym; renderView(); },foot:(c,i)=>i===0?'Total':c.h==='Entradas'?brl(sum(ML,e=>e.e)):c.h==='Saídas'?brl(sum(ML,e=>e.s)):c.h==='Cartão'?brl(sum(ML,e=>e.c)):c.h==='Diferença do mês'?brl(sum(ML,e=>e.d)):''});
+    v.querySelectorAll('#tRpM tbody tr').forEach(tr=>{ if(RP.mes&&tr.textContent.includes(ymLabel(RP.mes))) tr.classList.add('ft-okrow'); }); }
   if(!I.length) return;
-  table('tRp',[{h:'Data',v:x=>parseISO(x.d),f:v=>v?fmtDateS(v):''},{h:'Origem',v:x=>x.orig},{h:'Descrição',v:x=>x.desc,html:x=>`<b>${esc(x.desc)}</b>${x.n>1?`<span class="sub2">${x.n} parcelas</span>`:''}`},{h:'Categoria',v:x=>x.cs},{h:'Situação',v:x=>x.pago?'pago':'em aberto'},{h:'Valor',v:x=>x.v,num:1,html:x=>`<span class="${x.v>0?'st-good':''}">${x.v>0?'+ ':'− '}${brl(Math.abs(x.v))}</span>`}],I,{onClick:x=>{ if(x.k==='compra') editarCompra(x.id); else { const o=(STATE.lancBase||STATE.lanc).find(o=>o.id===x.id); if(o) openDetail(o); } },foot:(c,i)=>i===0?'Diferença':c.h==='Valor'?brl(dif):''});
-  const xb=v.querySelector('#rpXls'); if(xb) xb.onclick=()=>exportSheets('relatorio-'+RP.q.trim().replace(/\W+/g,'_'),[['Relatório',I.map(x=>({Data:x.d,Origem:x.orig.replace('💳 ',''),Descrição:x.desc,Categoria:x.cs,Situação:x.pago?'pago':'em aberto',Valor:x.v}))]]);
+  table('tRp',[{h:'Data',v:x=>parseISO(x.d),html:x=>x.k==='compra'&&RP.cart==='parc'?esc(ymLabel(x.ym)):fmtDateS(parseISO(x.d))},{h:'Origem',v:x=>x.orig},{h:'Descrição',v:x=>x.desc,html:x=>`<b>${esc(x.desc)}</b>${x.info?`<span class="sub2">${esc(x.info)}</span>`:''}`},{h:'Categoria',v:x=>x.cs},{h:'Situação',v:x=>x.pago?'pago':'em aberto'},{h:'Valor',v:x=>x.v,num:1,html:x=>`<span class="${x.v>0?'st-good':''}">${x.v>0?'+ ':'− '}${brl(Math.abs(x.v))}</span>`}],I,{onClick:x=>{ if(x.k==='compra') editarCompra(x.id); else { const o=(STATE.lancBase||STATE.lanc).find(o=>o.id===x.id); if(o) openDetail(o); } },foot:(c,i)=>i===0?'Diferença':c.h==='Valor'?brl(dif):''});
+  const xb=v.querySelector('#rpXls'); if(xb) xb.onclick=()=>exportSheets('relatorio-'+RP.q.trim().replace(/\W+/g,'_'),[['Relatório',I.map(x=>({Data:x.d,Mês:x.ym,Origem:x.orig.replace('💳 ',''),Descrição:x.desc,Categoria:x.cs,Situação:x.pago?'pago':'em aberto',Valor:x.v}))]]);
 }
 TABS.push({id:'relpessoa',g:'analise',ic:'👤',l:'Relatório por pessoa',d:'Tudo o que entrou e saiu com um nome: lançamentos e compras nos cartões.',render:renderRelPessoa,noF:1});
 
