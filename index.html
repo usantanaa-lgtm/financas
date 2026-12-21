@@ -1011,6 +1011,9 @@ input[data-pln]+.pl-campo{display:block;margin-top:4px;height:24px;padding:0 6px
 .pl-lig{color:var(--accent);text-decoration:none;font-size:12px;white-space:nowrap}
 .pl-lig:hover{text-decoration:underline}
 .pl-gi:hover{background:var(--surface-2)!important}
+
+.rp-chk{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:13px;white-space:nowrap;margin:0}
+.rp-chk input{width:16px;height:16px;margin:0}
 </style>
 <script src="config.js"></script>
 </head>
@@ -5699,7 +5702,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.7';
+const APP_VER='2.0.8';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7295,6 +7298,49 @@ var OR_ANO=false;
       const k=v.querySelector('.kpis'); if(k) k.before(info); }
   }catch(e){ console.warn(e); } };
   const T=TABS.find(t=>t.id==='orcamento'); if(T) T.render=renderOrcamento; }
+
+/* ===== v2.0.8: (1) Painel com as previsões do Planejamento anual ainda não lançadas  (2) Relatório por pessoa / termo ===== */
+function planoFalta(ano){ let P=[]; try{ P=plLive(ano).filter(p=>p.g); }catch(e){ return null; } if(!P.length) return null;
+  const hoje=new Date(), y=hoje.getFullYear(); const ini=ano<y?12:ano>y?0:hoje.getMonth(); if(ini>=12) return {desp:0,rec:0,L:[],ini};
+  const rf=plRealizado(ano); const L=[];
+  P.forEach(p=>{ const t=p.g==='R'?'R':'D'; const lc=rf(t,p.nome,plCampo(p)); let f=0; for(let i=ini;i<12;i++){ const d=(+(p.meses||[])[i]||0)-(lc[i]||0); if(d>0.004) f+=d; } if(f>0.004) L.push({p,t,f}); });
+  return {desp:sum(L.filter(x=>x.t==='D'),x=>x.f), rec:sum(L.filter(x=>x.t==='R'),x=>x.f), L:L.sort((a,b)=>b.f-a.f), ini}; }
+function planoFaltaModal(ano){ const PF=planoFalta(ano); if(!PF) return;
+  modal(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0">Previsões do plano ainda não lançadas · ${ano}</h2><span style="flex:1"></span><button class="btn small" data-close>✕</button></div>
+   <p class="note">Para cada linha do Planejamento anual, ${PF.ini>=11?'em dezembro':PF.ini===0?'no ano inteiro':'de '+MESES_LONG[PF.ini]+' a dezembro'}: o que foi planejado menos o que já está lançado (só a parte que falta). É isso que o “Saldo previsto com o plano” desconta ou soma.</p>
+   <div class="pd-l">${PF.L.map(x=>`<div class="pd-i" style="grid-template-columns:28px 1fr 160px;cursor:default"><span>${PL_G[x.p.g][0]}</span><span>${esc(x.p.nome)} <span class="note">· ${PL_G[x.p.g][1].split(' ')[0]}</span></span><span class="num ${x.t==='R'?'st-good':''}">${x.t==='R'?'+ ':'− '}${brl(x.f)}</span></div>`).join('')||'<div class="note" style="padding:10px">Tudo o que foi planejado já está lançado.</div>'}</div>
+   <div class="fbtns" style="margin-top:12px"><button class="btn" onclick="closeModal();PL.ano=${ano};setTab('planejar')">Abrir o Planejamento anual</button><button class="btn" data-close>Fechar</button></div>`); }
+{ const _rp=renderPainel; renderPainel=function(v,rows){ _rp.apply(this,arguments); try{
+    const PF=planoFalta(STATE.ano); if(!PF||(!PF.desp&&!PF.rec)) return;
+    const alvo=[...v.querySelectorAll('.kpi')].find(k=>/Saldo previsto em 31\/12/.test(k.textContent)); if(!alvo) return;
+    const sp=saldoPrevistoFim()+PF.rec-PF.desp;
+    const d=document.createElement('div'); d.innerHTML=kpi('Saldo previsto com o plano',brl(sp),`Lançado ${brl(saldoPrevistoFim())} − previsões ainda não lançadas ${brl(PF.desp)}${PF.rec?` + receitas planejadas ${brl(PF.rec)}`:''} · toque para ver`,'purple','id="kpiPlano" style="cursor:pointer"',sp<0?'neg':'');
+    const el=d.firstElementChild; alvo.after(el); el.onclick=()=>planoFaltaModal(STATE.ano);
+  }catch(e){ console.warn(e); } };
+  const T=TABS.find(t=>t.id==='painel'); if(T) T.render=renderPainel; }
+
+/* Relatório por pessoa ou termo: tudo o que entrou e saiu (lançamentos e compras no cartão) com aquele nome */
+var RP={q:'',todos:false};
+function relItens(q,todosAnos){ const n=norm(q.trim()); if(!n) return []; const out=[]; const tem=arr=>norm(arr.filter(Boolean).join(' ')).includes(n);
+  live('lanc').forEach(l=>{ if(ehTransf(l)||!(+l.valor)) return; if(!todosAnos&&+String(l.data||'').slice(0,4)!==STATE.ano) return; if(!tem([l.desc,l.ref,l.sub,l.cat,l.plano,l.obs])) return;
+    out.push({d:String(l.data||'').slice(0,10),orig:l.t==='R'?'Entrada':'Saída',desc:l.desc||l.plano||'',cs:[l.cat,l.sub].filter(Boolean).join(' · '),v:(l.t==='R'?1:-1)*(+l.valor),pago:PAGO_SET.has(norm(l.status||'')),k:'lanc',id:l.id}); });
+  live('compras').forEach(p=>{ if(p.fatAjuste||!(+p.valor)) return; if(!todosAnos&&+String(p.data||'').slice(0,4)!==STATE.ano) return; if(!tem([p.desc,p.ref,p.sub,p.cat,p.obs,p.by])) return; const c=cartaoById(p.cartao)||{};
+    out.push({d:String(p.data||'').slice(0,10),orig:'💳 '+(c.nome||'Cartão'),desc:p.desc||p.ref||'',cs:[p.cat,p.sub].filter(Boolean).join(' · '),v:-Math.abs(+p.valor),pago:true,k:'compra',id:p.id,n:Object.keys(p.parc||{}).length}); });
+  return out.sort((a,b)=>b.d.localeCompare(a.d)); }
+function renderRelPessoa(v){
+  const sug=new Set(); live('cats').forEach(c=>{ if(/terceir/i.test(c.cat||'')&&c.sub) sug.add(c.sub); }); live('lanc').forEach(l=>{ if(l.ref) sug.add(l.ref); });
+  const I=relItens(RP.q,RP.todos); const ent=sum(I.filter(x=>x.v>0),x=>x.v), sai=-sum(I.filter(x=>x.v<0&&x.k==='lanc'),x=>x.v), car=-sum(I.filter(x=>x.k==='compra'),x=>x.v), dif=ent-sai-car;
+  v.innerHTML=pageHead('Relatório por pessoa ou assunto',`Tudo o que entrou e saiu com um nome — nos lançamentos e nas compras dos cartões. Ex.: “J.RAIMUNDO”, “pai”, “Mateus”, “farmácia”.`)
+   +`<div class="cx-flt" style="margin-bottom:12px"><input id="rpQ" type="search" list="rpSug" placeholder="🔎 Nome da pessoa ou termo…" value="${esc(RP.q)}" style="flex:1 1 320px"><datalist id="rpSug">${[...sug].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist><label class="rp-chk"><input type="checkbox" id="rpTodos" ${RP.todos?'checked':''} style="width:16px;height:16px"> Todos os anos (senão só ${STATE.ano})</label>${I.length?'<button class="btn small" id="rpXls">⬇ Excel</button>':''}</div>`
+   +(RP.q.trim()?`<div class="kpis">${kpi('Recebido (entradas)',brl(ent),I.filter(x=>x.v>0).length+' lançamento(s)','green')}${kpi('Saídas lançadas',brl(sai),I.filter(x=>x.k==='lanc'&&x.v<0).length+' lançamento(s)','orange')}${kpi('Compras no cartão',brl(car),I.filter(x=>x.k==='compra').length+' compra(s) · valor total',"red")}${kpi('Diferença',brl(dif),dif<-0.004?'saiu mais do que entrou (a receber dele?)':dif>0.004?'entrou mais do que saiu':'zerado','purple','',dif<0?'neg':'')}</div>
+     <div class="grid"><div class="card c12"><div class="twrap"><table id="tRp"></table></div></div></div>`:emptyMsg('Digite um nome ou termo para ver o relatório.'));
+  const q=v.querySelector('#rpQ'); let t; q.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ RP.q=q.value; renderView(); setTimeout(()=>{ const e=document.getElementById('rpQ'); if(e){ e.focus(); e.setSelectionRange(e.value.length,e.value.length); } },0); },350); };
+  v.querySelector('#rpTodos').onchange=e=>{ RP.todos=e.target.checked; renderView(); };
+  if(!I.length) return;
+  table('tRp',[{h:'Data',v:x=>parseISO(x.d),f:v=>v?fmtDateS(v):''},{h:'Origem',v:x=>x.orig},{h:'Descrição',v:x=>x.desc,html:x=>`<b>${esc(x.desc)}</b>${x.n>1?`<span class="sub2">${x.n} parcelas</span>`:''}`},{h:'Categoria',v:x=>x.cs},{h:'Situação',v:x=>x.pago?'pago':'em aberto'},{h:'Valor',v:x=>x.v,num:1,html:x=>`<span class="${x.v>0?'st-good':''}">${x.v>0?'+ ':'− '}${brl(Math.abs(x.v))}</span>`}],I,{onClick:x=>{ if(x.k==='compra') editarCompra(x.id); else { const o=(STATE.lancBase||STATE.lanc).find(o=>o.id===x.id); if(o) openDetail(o); } },foot:(c,i)=>i===0?'Diferença':c.h==='Valor'?brl(dif):''});
+  const xb=v.querySelector('#rpXls'); if(xb) xb.onclick=()=>exportSheets('relatorio-'+RP.q.trim().replace(/\W+/g,'_'),[['Relatório',I.map(x=>({Data:x.d,Origem:x.orig.replace('💳 ',''),Descrição:x.desc,Categoria:x.cs,Situação:x.pago?'pago':'em aberto',Valor:x.v}))]]);
+}
+TABS.push({id:'relpessoa',g:'analise',ic:'👤',l:'Relatório por pessoa',d:'Tudo o que entrou e saiu com um nome: lançamentos e compras nos cartões.',render:renderRelPessoa,noF:1});
 </script>
 </body>
 </html>
