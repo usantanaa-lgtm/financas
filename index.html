@@ -1014,6 +1014,10 @@ input[data-pln]+.pl-campo{display:block;margin-top:4px;height:24px;padding:0 6px
 
 .rp-chk{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:13px;white-space:nowrap;margin:0}
 .rp-chk input{width:16px;height:16px;margin:0}
+/* v2.0.9 subnav: no computador quebra em linhas, todas as abas visíveis */
+@media (min-width:761px){ .subnav{flex-wrap:wrap;overflow-x:visible;row-gap:8px} }
+.sn-g{display:inline-flex;gap:6px;align-items:center;flex:none}
+.sn-g+.sn-g{margin-left:6px}
 </style>
 <script src="config.js"></script>
 </head>
@@ -5702,7 +5706,7 @@ renderView=function(){ _renderViewKdd(); try{ decorateKpis($('#view')); }catch(e
    ===================================================================== */
 ME.email=lsGet('fin-email',''); ME.nome=lsGet('fin-nome','');
 
-const APP_VER='2.0.8';
+const APP_VER='2.0.9';
 function mostrarInicio(){
   $('#app').classList.add('hidden'); $('#emptyState').classList.remove('hidden'); document.body.classList.add('no-app');
   const em=lsGet('fin-email','');
@@ -7341,6 +7345,13 @@ function renderRelPessoa(v){
   const xb=v.querySelector('#rpXls'); if(xb) xb.onclick=()=>exportSheets('relatorio-'+RP.q.trim().replace(/\W+/g,'_'),[['Relatório',I.map(x=>({Data:x.d,Origem:x.orig.replace('💳 ',''),Descrição:x.desc,Categoria:x.cs,Situação:x.pago?'pago':'em aberto',Valor:x.v}))]]);
 }
 TABS.push({id:'relpessoa',g:'analise',ic:'👤',l:'Relatório por pessoa',d:'Tudo o que entrou e saiu com um nome: lançamentos e compras nos cartões.',render:renderRelPessoa,noF:1});
+
+/* v2.0.9: abas agrupadas — cada grupo (Visão geral, Gastos…) fica inteiro na mesma linha */
+{ const _rsn=renderSubnav; renderSubnav=function(){ _rsn.apply(this,arguments); try{ const el=$('#subnav'); if(!el||!el.querySelector('.sn-sep')) return;
+    const nodes=[...el.childNodes]; let g=null; el.innerHTML='';
+    nodes.forEach(n=>{ if(n.nodeType===1&&n.classList.contains('sn-sep')||!g){ g=document.createElement('span'); g.className='sn-g'; el.appendChild(g); } g.appendChild(n); });
+    const on=el.querySelector('[aria-current]'); if(on&&on.scrollIntoView) try{ on.scrollIntoView({block:'nearest',inline:'center'}); }catch(e){}
+  }catch(e){ console.warn(e); } }; }
 </script>
 </body>
 </html>
